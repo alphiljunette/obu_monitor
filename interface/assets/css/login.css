@@ -1,0 +1,182 @@
+/* ==========================================================
+   Page de connexion — fond illustré + carte à bascule.
+   Palette, police, boutons, champs et messages viennent de
+   theme.css : la page est donc identique au reste de la plateforme.
+   ========================================================== */
+
+[hidden] { display: none !important; }
+
+.login-page { overflow-x: hidden; }
+.login-page .brand-mark { border-radius: 8px; }
+.login-page .btn { border-radius: 6px; }
+.login-page .field { border-radius: 6px; }
+.login-page .notice-box { border-radius: 8px; }
+.login-page .form-msg { border-radius: 6px; }
+.login-page .toggle-password { border-radius: 6px; }
+
+/* ---------- Fond : diaporama plein écran ---------- */
+.scene { position: fixed; inset: 0; z-index: 0; background: #eaf4ef; }
+
+.slide {
+  position: absolute; inset: 0; margin: 0;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+.slide.is-active { opacity: 1; }
+.slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.slide figcaption {
+  position: absolute;
+  left: clamp(24px, 4vw, 56px); bottom: 76px;
+  max-width: calc((100vw - 960px) / 2 - 80px);
+}
+@media (max-width: 1499px) { .slide figcaption { display: none; } }
+.slide figcaption h2 { margin: 0; font-size: clamp(22px, 2.2vw, 28px); font-weight: 700; line-height: 1.2; color: var(--foreground); }
+.slide figcaption p { margin: 10px 0 0; font-size: 15px; color: #4b5d57; }
+
+.scene-dots {
+  position: absolute;
+  left: clamp(24px, 4vw, 56px); bottom: 40px;
+  display: flex; gap: 8px;
+}
+.scene-dots button {
+  width: 10px; height: 10px; padding: 0;
+  border: 0; border-radius: 999px;
+  background: rgba(23, 34, 30, .22);
+  transition: width .3s, background-color .3s;
+}
+.scene-dots button.is-active { width: 30px; background: var(--primary); }
+
+/* ---------- Marque ---------- */
+.login-page .brand {
+  position: fixed; top: 24px; left: clamp(24px, 4vw, 56px); z-index: 5;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 0;
+  font-size: 19px; font-weight: 700; color: var(--foreground); text-decoration: none;
+}
+
+/* ---------- Scène ---------- */
+.stage {
+  position: relative; z-index: 2;
+  min-height: 100vh;
+  display: grid; place-items: center;
+  padding: 88px 20px 32px;
+}
+
+/* ---------- Carte à bascule ---------- */
+.auth {
+  position: relative;
+  width: min(960px, 100%); min-height: 560px;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+}
+
+.form-container {
+  position: absolute; top: 0; height: 100%;
+  background: var(--card);
+  transition: transform .6s ease-in-out, opacity .6s ease-in-out;
+}
+.form-container form {
+  height: 100%;
+  display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  padding: 0 clamp(28px, 4.4vw, 52px);
+}
+
+.auth-head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+.auth-icon { width: 48px; height: 48px; border-radius: 8px; }
+.auth-icon .ico { width: 24px; height: 24px; }
+.auth-head-text { min-width: 0; }
+.auth-head h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; color: var(--foreground); }
+.lead { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted-foreground); }
+
+.sign-in { left: 0; width: 50%; z-index: 2; }
+.recover { left: 0; width: 50%; opacity: 0; z-index: 1; }
+
+.auth.active .sign-in { transform: translateX(100%); opacity: 0; }
+.auth.active .recover { transform: translateX(100%); opacity: 1; z-index: 5; animation: reveal .6s; }
+@keyframes reveal {
+  0%, 49.99% { opacity: 0; z-index: 1; }
+  50%, 100% { opacity: 1; z-index: 5; }
+}
+
+/* Panneau photo qui glisse d'un côté à l'autre */
+.toggle-container {
+  position: absolute; top: 0; left: 50%;
+  width: 50%; height: 100%;
+  overflow: hidden; z-index: 1000;
+  border-radius: 80px 0 0 80px;
+  transition: transform .6s ease-in-out, border-radius .6s ease-in-out;
+}
+.auth.active .toggle-container { transform: translateX(-100%); border-radius: 0 80px 80px 0; }
+
+.toggle {
+  position: relative; left: -100%;
+  width: 200%; height: 100%;
+  background: #dcebe4;
+  transition: transform .6s ease-in-out;
+}
+.auth.active .toggle { transform: translateX(50%); }
+
+.toggle-panel {
+  position: absolute; top: 0;
+  width: 50%; height: 100%;
+  overflow: hidden;
+  transition: transform .6s ease-in-out;
+}
+.toggle-panel img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: 46% 50%;
+  display: block;
+}
+.toggle-left { transform: translateX(-200%); }
+.auth.active .toggle-left { transform: translateX(0); }
+.toggle-right { right: 0; }
+.auth.active .toggle-right { transform: translateX(200%); }
+
+/* ---------- Liens et notes ---------- */
+.link {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13.5px; font-weight: 600;
+  color: var(--primary-strong); text-decoration: none;
+}
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* Bouton « Retour à la connexion » : secondaire, pleine largeur */
+.auth-back { height: 42px; margin-top: 2px; color: var(--foreground); }
+
+/* Encadré d'aide des écrans de récupération */
+.auth-info { padding: 12px 14px; font-size: 13px; }
+.auth-info svg { margin-top: 1px; }
+
+/* Pas d'inscription libre : les comptes sont créés par un administrateur */
+.account-note { margin: 0; text-align: center; font-size: 13px; color: var(--muted-foreground); }
+
+/* ---------- Écrans étroits : pas de panneau glissant ---------- */
+@media (max-width: 860px) {
+  .slide figcaption, .scene-dots { display: none; }
+  .auth { width: min(440px, 100%); min-height: 0; }
+  .form-container {
+    position: static;
+    width: 100%; height: auto;
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  .form-container form { height: auto; padding: 36px 28px 32px; }
+  .toggle-container { display: none; }
+  .auth:not(.active) .recover { display: none; }
+  .auth.active .sign-in { display: none; }
+  .stage { padding-top: 84px; }
+}
+
+@media (max-width: 480px) {
+  .stage { padding: 76px 14px 24px; align-items: start; }
+  .form-container form { padding: 28px 20px 24px; }
+  .auth-head h1 { font-size: 22px; }
+  .auth-icon { width: 42px; height: 42px; }
+  .login-page .brand { top: 20px; left: 18px; }
+}

@@ -1,0 +1,25 @@
+# Secrets et environnement (ne jamais commiter .env)
+.env
+.env.*
+!.env.example
+
+# Cache Python et compilation
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.spec
+*.exe
+*.log
+
+# IDE et cache WebView
+.vscode/
+.webview_cache/
+
+# Donnees d'execution locales (generees automatiquement par server.py)
+prod_storage.json
+sim_storage.json
+
+# Archives locales
+*.zip

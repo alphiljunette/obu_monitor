@@ -1,0 +1,167 @@
+{
+  "settings": {
+    "limite_vitesse_kmh": 50,
+    "tolerance_kmh": 0,
+    "vitesse_reference": "can",
+    "frequence_envoi_s": 30,
+    "intervalle_sd_s": 5,
+    "delai_arret_s": 60,
+    "seuil_ecart_hall_gps_pct": 20.0,
+    "actualisation_s": 1,
+    "hors_ligne_apres_s": 35,
+    "mqtt_broker": "broker.hivemq.com",
+    "mqtt_port": 1883,
+    "mqtt_topic_prefix": "bajaj"
+  },
+  "sim_settings": {
+    "limite_vitesse_kmh": 50,
+    "tolerance_kmh": 0,
+    "vitesse_reference": "can",
+    "frequence_envoi_s": 30,
+    "intervalle_sd_s": 5,
+    "delai_arret_s": 60,
+    "seuil_ecart_hall_gps_pct": 20.0,
+    "actualisation_s": 1,
+    "hors_ligne_apres_s": 35,
+    "mqtt_broker": "broker.hivemq.com",
+    "mqtt_port": 1883,
+    "mqtt_topic_prefix": "bajaj"
+  },
+  "users": {
+    "admin": {
+      "id": "admin",
+      "username": "admin",
+      "email": "alphiljunettem@gmail.com",
+      "password": "admin123",
+      "role": "admin",
+      "actif": true
+    },
+    "Arsine": {
+      "id": "Arsine",
+      "username": "Arsine",
+      "email": "arsinearsine@gmail.com",
+      "password": "1234@arsine",
+      "role": "operateur",
+      "actif": true
+    }
+  },
+  "vehicles": {
+    "BAJAJ-F835BC": {
+      "id_vehicule": "BAJAJ-F835BC",
+      "device_id": "BAJAJ-F835BC",
+      "nom": "Bajaj BAJAJ-F835BC",
+      "plaque": "0101Test",
+      "plate": "0101Test",
+      "conducteur": "STIC5",
+      "driver": "STIC5",
+      "vitesse_max_kmh": 40.0,
+      "speed_limit": 40.0,
+      "status": "offline",
+      "imei": "BAJAJ-F835BC",
+      "id_boitier": "BAJAJ-F835BC",
+      "numero_sim": "0380780578",
+      "diametre_pneu_mm": 410.0,
+      "nb_aimants": 4,
+      "mode": "prod",
+      "latitude": null,
+      "longitude": null,
+      "cle_api": "vg_da96485023e478bcb7150b59725229d3",
+      "diametre_m": 0.41,
+      "circonference_m": 1.2881,
+      "resolution_spatiale_m": 0.32201,
+      "facteur_kmh": 1.1592,
+      "vitesse_prealerte_kmh": 35.0,
+      "config_sync_status": "pending",
+      "last_config_payload": {
+        "id_boitier": "BAJAJ-F835BC",
+        "numero_sim": "0380780578",
+        "diametre_mm": 410.0,
+        "diametre_pneu_mm": 410.0,
+        "diametre_m": 0.41,
+        "nb_aimants": 4,
+        "circonference_m": 1.2881,
+        "resolution_spatiale_m": 0.32201,
+        "facteur_kmh": 1.1592,
+        "vitesse_prealerte": 35.0,
+        "vitesse_max": 40.0,
+        "frequence_envoi_s": 30,
+        "intervalle_sd_s": 5,
+        "delai_arret_s": 60,
+        "seuil_ecart_hall_gps_pct": 20.0,
+        "cadence_envoi_s": 30,
+        "tolerance_hall_gps_kmh": 0.0,
+        "hors_ligne_apres_s": 35,
+        "vitesse_reference": "can",
+        "config_version": 1797796136
+      }
+    }
+  },
+  "sim_vehicles": {
+    "BAJAJ-SIM-01": {
+      "id_vehicule": "BAJAJ-SIM-01",
+      "device_id": "BAJAJ-SIM-01",
+      "nom": "Bajaj Test Wokwi-01",
+      "plaque": "SIM-2026-TST",
+      "plate": "SIM-2026-TST",
+      "conducteur": "Banc de Test Wokwi",
+      "driver": "Banc de Test Wokwi",
+      "vitesse_max_kmh": 50.0,
+      "speed_limit": 50.0,
+      "status": "offline",
+      "imei": "BAJAJ-SIM-01",
+      "id_boitier": "BAJAJ-SIM-01",
+      "numero_sim": "SIM-WOKWI-01",
+      "diametre_pneu_mm": 410.0,
+      "nb_aimants": 4,
+      "circonference_m": 1.2881,
+      "resolution_spatiale_m": 0.32201,
+      "facteur_kmh": 1.1592,
+      "vitesse_prealerte_kmh": 45.0,
+      "config_sync_status": "synced",
+      "latitude": null,
+      "longitude": null,
+      "cle_api": "vg_bajaj_sim_01",
+      "diametre_m": 0.41,
+      "last_config_sync_at": "2026-12-23T22:47:34.937740+03:00"
+    }
+  },
+  "reset_requests": {
+    "9pSnEGdakAeqSQDVLSB0tReCiqdzWLu0": {
+      "token": "9pSnEGdakAeqSQDVLSB0tReCiqdzWLu0",
+      "username": "Junette",
+      "user_email": "alphiljunettem@gmail.com",
+      "status": "EXPIRED",
+      "created_at": "2026-12-13T17:48:52.829533+03:00",
+      "expires_ts": 1797174232.833398,
+      "approved_at": "2026-12-13T17:51:17.414737+03:00"
+    },
+    "GtXpEpvF3T6iH4hGdw6sE8zeuxe9cy_Q": {
+      "token": "GtXpEpvF3T6iH4hGdw6sE8zeuxe9cy_Q",
+      "username": "Junette",
+      "user_email": "alphiljunettem@gmail.com",
+      "status": "EXPIRED",
+      "created_at": "2026-12-13T17:54:34.089336+03:00",
+      "expires_ts": 1797174574.0898352,
+      "approved_at": null
+    },
+    "Pj67UiZ_PyfjFTri5TVpamDNWQweCaTR": {
+      "token": "Pj67UiZ_PyfjFTri5TVpamDNWQweCaTR",
+      "username": "Junette",
+      "user_email": "alphiljunettem@gmail.com",
+      "status": "USED",
+      "created_at": "2026-12-13T21:39:54.156252+03:00",
+      "expires_ts": 1797188094.1567066,
+      "approved_at": "2026-12-13T21:41:50.636040+03:00",
+      "used_at": "2026-12-13T21:42:26.789514+03:00"
+    },
+    "RIOEmJtcBjymS_3vb6Wc2jMcdvXcgc67": {
+      "token": "RIOEmJtcBjymS_3vb6Wc2jMcdvXcgc67",
+      "username": "Alphil",
+      "user_email": "alphiljunettem@gmail.com",
+      "status": "EXPIRED",
+      "created_at": "2026-12-13T21:54:16.881912+03:00",
+      "expires_ts": 1797188956.8941393,
+      "approved_at": "2026-12-13T21:56:16.131324+03:00"
+    }
+  }
+}

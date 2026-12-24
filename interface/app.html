@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>OBU Monitor · Supervision de flotte</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OBU Monitor">
+  <link rel="apple-touch-icon" href="assets/images/icons/icon-192.png">
+  
+  <!-- Police DM Sans (seule police du thème) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  
+  <!-- Feuilles de style -->
+  <link rel="stylesheet" href="./assets/css/theme.css">
+  <link rel="stylesheet" href="./assets/css/app.css">
+</head>
+<body class="app-body">
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+  </svg>
+
+  <!-- Voile mobile pour fermeture du tiroir de navigation -->
+  <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    
+    <!-- ==========================================================
+         1. BARRE LATÉRALE GAUCHE (.sidebar)
+         ========================================================== -->
+    <aside class="sidebar" id="appSidebar" aria-label="Navigation principale">
+      
+      <!-- Bouton fermeture mobile -->
+      <button class="mobile-close" id="sidebarCloseBtn" type="button" aria-label="Fermer le menu">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+
+      <!-- Logo & Marque -->
+      <a class="brand" href="./app.html">
+        <span class="brand-mark">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16.247 7.761a6 6 0 0 1 0 8.478"></path>
+            <path d="M19.075 4.933a10 10 0 0 1 0 14.134"></path>
+            <path d="M4.925 19.067a10 10 0 0 1 0-14.134"></path>
+            <path d="M7.753 16.239a6 6 0 0 1 0-8.478"></path>
+            <circle cx="12" cy="12" r="2"></circle>
+          </svg>
+        </span>
+        <span>OBU Monitor</span>
+      </a>
+
+      <!-- Section 1 : Espace exploitant -->
+      <div class="nav-section">Espace exploitant</div>
+      <nav class="side-nav" role="tablist">
+        <button class="side-link active" data-view="dashboard" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+            <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+            <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+            <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+          </svg>
+          Tableau de bord
+        </button>
+
+        <button class="side-link" data-view="map" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+            <line x1="9" y1="3" x2="9" y2="18"></line>
+            <line x1="15" y1="6" x2="15" y2="21"></line>
+          </svg>
+          Carte en direct
+        </button>
+
+        <button class="side-link" data-view="vehicles" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
+            <path d="M15 18H9"></path>
+            <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"></path>
+            <circle cx="17" cy="18" r="2"></circle>
+            <circle cx="7" cy="18" r="2"></circle>
+          </svg>
+          Ma flotte
+        </button>
+
+        <button class="side-link" data-view="trips" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="19" r="3"></circle>
+            <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+            <circle cx="18" cy="5" r="3"></circle>
+          </svg>
+          Historique des trajets
+        </button>
+
+        <button class="side-link" data-view="alerts" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.268 21a2 2 0 0 0 3.464 0"></path>
+            <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
+          </svg>
+          Journal des alertes
+          <span class="nav-count" id="navAlertCount" hidden style="display:none;">0</span>
+        </button>
+      </nav>
+
+      <!-- Section 2 : Administration (visible uniquement pour Administrateur) -->
+      <div id="adminNavWrap" style="display:none;">
+        <div class="nav-section nav-section--spaced">Administration</div>
+        <nav class="side-nav">
+          <button class="side-link" data-view="missions" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"></path>
+            </svg>
+            Gestion des missions
+          </button>
+
+          <button class="side-link" data-view="users" id="adminUsersLink" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            Utilisateurs
+          </button>
+
+          <a class="side-link" href="./admin.html#vehicles">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+              <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+              <circle cx="17" cy="18" r="2"></circle>
+              <circle cx="7" cy="18" r="2"></circle>
+            </svg>
+            Véhicules &amp; Clés
+          </a>
+
+          <button class="side-link" data-view="settings" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            Paramètres
+          </button>
+
+          <a class="side-link" id="adminLink" href="./admin.html#diagnostic">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+            Admin &amp; Banc de Test
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bas de la barre latérale -->
+      <div class="sidebar-bottom">
+        <div class="connection-box">
+          <div class="conn-head">
+            <i class="dot text-warning" id="sidebarConnDot"></i>
+            <span id="sidebarConnTitle">Système prêt</span>
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-wifi"/></svg>
+          </div>
+          <p id="sidebarConnText">En attente boîtier · Géolocalisation active</p>
+          <span id="connState" class="sr-only" data-state="live">En direct</span>
+        </div>
+
+        <div class="account">
+          <div class="avatar" id="sidebarUserAvatar">EX</div>
+          <div class="account-info">
+            <p class="account-name" id="userName">Espace exploitant</p>
+            <p class="account-role" id="userRole">Visiteur</p>
+          </div>
+          <button class="logout-btn" id="logout" type="button" title="Se déconnecter" aria-label="Se déconnecter">
+            <svg class="ico" aria-hidden="true"><use href="#i-log-out"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==========================================================
+         2. CONTENU PRINCIPAL (.app-main)
+         ========================================================== -->
+    <main class="app-main">
+      
+      <!-- Topbar Header -->
+      <header class="topbar">
+        <button class="menu-trigger" id="sidebarToggle" type="button" aria-label="Ouvrir le menu">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="breadcrumb">
+          <span class="breadcrumb-active" id="topbarBreadcrumb">Tableau de bord</span>
+        </div>
+
+        <div class="topbar-right">
+          <span class="topbar-date" id="headerLiveCoords">Position GPS dynamique · UTC+3</span>
+          <span class="status-pill online" id="topbarPill">
+            <i class="dot"></i>
+            <span id="topbarPillText">Système prêt · En attente boîtier</span>
+          </span>
+          <button class="topbar-icon-btn" id="topbarAlertBtn" type="button" title="Voir les alertes">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.268 21a2 2 0 0 0 3.464 0"></path>
+              <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
+            </svg>
+            <span class="badge-dot" id="topbarAlertDot" hidden style="display:none;"></span>
+          </button>
+          <div class="avatar" id="topbarAvatar">EX</div>
+        </div>
+      </header>
+
+      <!-- Contenu Workspace avec Vues Commutables -->
+      <div class="workspace">
+
+        <!-- ======================================================
+             VUE 1 : TABLEAU DE BORD (#view-dashboard)
+             ====================================================== -->
+        <section class="app-view is-active" id="view-dashboard" aria-label="Tableau de bord">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></span>
+              <div>
+                <h1>Tableau de bord</h1>
+                <p>Vue d’ensemble instantanée de la flotte</p>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <span class="date-pill">
+                <svg class="ico ico-sm" aria-hidden="true"><use href="#i-calendar"/></svg>
+                <span id="dashTodayDate">Aujourd’hui</span>
+              </span>
+              <button class="btn-action" id="dashExportBtn" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>
+                Exporter
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Cartes KPI -->
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="kpi-top">
+                <span>Véhicules actifs</span>
+                <span class="kpi-icon green">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
+                    <path d="M15 18H9"></path>
+                    <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"></path>
+                    <circle cx="17" cy="18" r="2"></circle>
+                    <circle cx="7" cy="18" r="2"></circle>
+                  </svg>
+                </span>
+              </div>
+              <div class="kpi-value"><span id="kpiActiveCount">00</span><span class="kpi-unit">/ <span id="kpiTotalCount">00</span></span></div>
+              <div class="kpi-note"><i class="dot text-success"></i> <span id="kpiActiveDetail">0 à l’arrêt · 0 hors ligne</span></div>
+            </div>
+
+            <div class="kpi">
+              <div class="kpi-top">
+                <span>Vitesse maximale du jour</span>
+                <span class="kpi-icon amber">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m12 14 4-4"></path>
+                    <path d="M3.34 19a10 10 0 1 1 17.32 0"></path>
+                  </svg>
+                </span>
+              </div>
+              <div class="kpi-value"><span id="kpiMaxSpeed">0</span><span class="kpi-unit">km/h</span></div>
+              <div class="kpi-note" id="kpiMaxSpeedNote">Aucun véhicule</div>
+            </div>
+
+            <div class="kpi">
+              <div class="kpi-top">
+                <span>Distance totale parcourue</span>
+                <span class="kpi-icon blue">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="6" cy="19" r="3"></circle>
+                    <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+                    <circle cx="18" cy="5" r="3"></circle>
+                  </svg>
+                </span>
+              </div>
+              <div class="kpi-value"><span id="kpiTotalDist">0,0</span><span class="kpi-unit">km</span></div>
+              <div class="kpi-note" id="kpiAvgDist">Aucun trajet enregistré</div>
+            </div>
+
+            <div class="kpi">
+              <div class="kpi-top">
+                <span>Alertes de vitesse</span>
+                <span class="kpi-icon neutral">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.268 21a2 2 0 0 0 3.464 0"></path>
+                    <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
+                  </svg>
+                </span>
+              </div>
+              <div class="kpi-value" id="kpiAlertCount">00</div>
+              <div class="kpi-note" id="kpiLastAlertNote">Aucune alerte enregistrée</div>
+            </div>
+          </div>
+
+          <!-- Grille de Suivi (Carte + Liste latérale) -->
+          <div class="tracking-grid">
+            <div class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Vue de la flotte</h2>
+                  <p>Positions temps réel sur carte Leaflet</p>
+                </div>
+                <button class="btn-action btn-sm" data-nav="map" type="button"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg>Ouvrir la carte</button>
+              </div>
+              <div class="map-wrap">
+                <div id="dashMap" class="fleet-map"></div>
+                <div class="map-location">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                  <span id="dashMapLocationText">Géolocalisation en attente…</span>
+                </div>
+                <div class="map-legend">
+                  <span class="legend-item"><i class="dot text-success"></i> En ligne</span>
+                  <span class="legend-item"><i class="dot text-warning"></i> À l'arrêt</span>
+                  <span class="legend-item"><i class="dot text-muted"></i> Hors ligne</span>
+                  <span class="legend-item"><i class="dot text-danger"></i> Excès</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Mes véhicules</h2>
+                  <p>Statut et vitesses instantanées</p>
+                </div>
+                <span class="status-pill online" id="dashVehiclesBadge">0 véhicule</span>
+              </div>
+              <div class="vehicle-list" id="dashVehicleList">
+                <!-- Rempli dynamiquement -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Grille Inférieure (Graphique vitesses & Dernières alertes) -->
+          <div class="lower-grid">
+            <div class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Évolution de la vitesse</h2>
+                  <p id="dashSpeedChartSubtitle">Aujourd'hui · Vitesse mesurée en km/h</p>
+                </div>
+                <div class="chart-tools">
+                  <select id="dashChartVehicleSelect" class="field field-compact" aria-label="Boîtier pour la courbe de vitesse"></select>
+                  <div class="chart-legend">
+                    <span class="chart-legend-item"><span class="chart-legend-line is-hall"></span> Vitesse Hall (Roue)</span>
+                    <span class="chart-legend-item"><span class="chart-legend-line is-gnss"></span> Vitesse GNSS</span>
+                    <span class="chart-legend-item"><span class="chart-legend-line is-limit"></span> <span id="chartThresholdLabel">Seuil (50 km/h)</span></span>
+                  </div>
+                </div>
+              </div>
+              <div class="chart-body">
+                <canvas id="speedTrendCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Dernières alertes</h2>
+                  <p>Dépassements de vitesse constatés</p>
+                </div>
+                <button class="btn-action btn-sm" data-nav="alerts" type="button">Tout voir<svg class="ico" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              </div>
+              <div id="dashAlertsList">
+                <!-- Rempli dynamiquement -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 2 : CARTE EN DIRECT (#view-map)
+             ====================================================== -->
+        <section class="app-view" id="view-map" aria-label="Carte en direct">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg></span>
+              <div>
+                <h1>Carte en direct</h1>
+                <p>Localisation des véhicules sur une seule carte</p>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <button class="btn-action" id="mapExportBtn" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>
+                Exporter
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <span class="filter-label"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg>Filtres</span>
+            <div class="filter-field">
+              <label for="mapVehicleSelect">Véhicule</label>
+              <select id="mapVehicleSelect" class="field">
+                <option value="">Toute la flotte</option>
+              </select>
+            </div>
+            <span class="text-xs text-muted-foreground" id="mapFleetCount">0 véhicule enregistré</span>
+          </div>
+
+          <div class="panel">
+            <div class="map-wrap map-wrap--tall">
+              <div id="liveMap" class="fleet-map"></div>
+              <div class="map-location">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <span id="liveMapLocationText">Géolocalisation en attente…</span>
+              </div>
+              <div class="map-legend">
+                <span class="legend-item"><i class="dot text-success"></i> En ligne</span>
+                <span class="legend-item"><i class="dot text-warning"></i> À l'arrêt</span>
+                <span class="legend-item"><i class="dot text-muted"></i> Hors ligne</span>
+                <span class="legend-item"><i class="dot text-danger"></i> Excès</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bandeau de statut détaillé du véhicule sélectionné -->
+          <div id="mapVehicleQuickBar" class="quickbar">
+            <strong id="barVehName">—</strong>
+            <span id="barVehId" class="qb-muted">ID : —</span>
+            <span id="barVehPlate" class="qb-muted">Immat : —</span>
+            <span id="barVehDriver" class="qb-muted">Chauffeur : —</span>
+            <span class="status-pill offline" id="barVehStatus"><i class="dot"></i>Hors ligne</span>
+            <span id="barVehSpeed" class="qb-strong num">0 km/h</span>
+            <span id="barVehMission" class="qb-muted">Cumul Mission : 0,000 km</span>
+            <span id="barVehVmax" class="qb-muted">Vmax Jour : 0,0 km/h</span>
+            <span id="barVehOdo" class="qb-muted">Odomètre : 0,000 km</span>
+            <span id="barVehUpdated" class="qb-muted">MàJ : —</span>
+            <span id="barVehCanGnss" class="qb-muted qb-end">Hall : 0 km/h · GNSS : —</span>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 3 : MA FLOTTE (#view-vehicles)
+             ====================================================== -->
+        <section class="app-view" id="view-vehicles" aria-label="Ma flotte">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-truck"/></svg></span>
+              <div>
+                <h1>Ma flotte</h1>
+                <p>Véhicules enregistrés et paramètres actifs</p>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <button class="btn-action btn-primary" id="addVehicleBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Enregistrer un boîtier</button>
+              <button class="btn-action" id="fleetExportBtn" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>
+                Exporter
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="search-wrapper">
+              <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" id="fleetSearchInput" class="field" placeholder="Rechercher un véhicule, un chauffeur…" aria-label="Rechercher un véhicule">
+            </div>
+            <span class="text-xs text-muted-foreground" id="fleetCardCount">0 véhicule enregistré</span>
+          </div>
+
+          <!-- Grille des Cartes Véhicules -->
+          <div class="vehicle-cards" id="fleetCardsGrid">
+            <!-- Rempli dynamiquement -->
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 4 : HISTORIQUE DES TRAJETS (#view-trips)
+             ====================================================== -->
+        <section class="app-view" id="view-trips" aria-label="Historique des trajets">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge is-blue"><svg class="ico" aria-hidden="true"><use href="#i-route"/></svg></span>
+              <div>
+                <h1>Historique des trajets</h1>
+                <p>Trajets enregistrés du départ à l’arrivée</p>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <button class="btn-action" id="tripsExportBtn" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>
+                Exporter
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <span class="filter-label"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg>Filtres</span>
+            <div class="filter-field">
+              <label for="histVehicle">Véhicule</label>
+              <select id="histVehicle" class="field"></select>
+            </div>
+            <div class="filter-field">
+              <label for="histDate">Date</label>
+              <input type="date" id="histDate" class="field">
+            </div>
+            <div class="filter-field">
+              <label for="historyStartTime">De</label>
+              <input type="time" id="historyStartTime" class="field" aria-label="Heure début">
+            </div>
+            <div class="filter-field">
+              <label for="historyEndTime">À</label>
+              <input type="time" id="historyEndTime" class="field" aria-label="Heure fin">
+            </div>
+            <div class="filter-field">
+              <label for="histFilter">Affichage</label>
+              <select id="histFilter" class="field">
+                <option value="all">Trajet complet (tous les points)</option>
+                <option value="infractions">Infractions uniquement</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Métriques résumé -->
+          <div class="kpi-grid" id="histStats">
+            <div class="kpi kpi--compact">
+              <span class="kpi-top">Points / Infractions</span>
+              <div class="kpi-value" id="statCount">—</div>
+            </div>
+            <div class="kpi kpi--compact">
+              <span class="kpi-top">Latence moyenne</span>
+              <div class="kpi-value" id="statAvg">—</div>
+            </div>
+            <div class="kpi kpi--compact">
+              <span class="kpi-top">Latence max</span>
+              <div class="kpi-value" id="statMax">—</div>
+            </div>
+            <div class="kpi kpi--compact">
+              <span class="kpi-top">Différé (SD)</span>
+              <div class="kpi-value" id="statDeferred">—</div>
+            </div>
+          </div>
+
+          <!-- Inspecteur de point -->
+          <div id="histInspectorBar" class="inspector">
+            <span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-clock"/></svg><strong>Heure :</strong> <span id="inspTime">—</span></span>
+            <span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-pin"/></svg><strong>GPS :</strong> <span id="inspCoords">—</span></span>
+            <span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-gauge"/></svg><strong>Vitesse :</strong> <span id="inspSpeed">—</span></span>
+            <span><svg class="ico ico-sm" aria-hidden="true"><use href="#i-wifi"/></svg><strong>Mode :</strong> <span id="inspMode">—</span></span>
+          </div>
+
+          <!-- Carte Trajet -->
+          <div class="panel panel--spaced">
+            <div class="map-wrap map-wrap--history">
+              <div id="histMap" class="fleet-map"></div>
+              <p class="map-note" id="histNote" hidden></p>
+            </div>
+          </div>
+
+          <!-- Grand Tableau d'Historique -->
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Heure</th>
+                  <th>Vitesse Hall</th>
+                  <th>Vitesse GNSS</th>
+                  <th>Cumul Mission</th>
+                  <th>Vmax Jour</th>
+                  <th>Odomètre</th>
+                  <th>Zone / État</th>
+                  <th>Source</th>
+                  <th>Coordonnées GPS</th>
+                </tr>
+              </thead>
+              <tbody id="histRows">
+                <tr><td colspan="9" class="empty">Sélectionnez un véhicule pour afficher les points.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 5 : JOURNAL DES ALERTES (#view-alerts)
+             ====================================================== -->
+        <section class="app-view" id="view-alerts" aria-label="Journal des alertes">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge is-amber"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg></span>
+              <div>
+                <h1>Journal des alertes</h1>
+                <p>Dépassements de vitesse relevés sur la flotte</p>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <button class="btn-action" id="alertsExportBtn" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>
+                Exporter
+              </button>
+            </div>
+          </div>
+
+          <div class="table-scroll table-scroll--cards">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Horodatage</th>
+                  <th>Véhicule</th>
+                  <th>Chauffeur</th>
+                  <th>Vitesse Relevée</th>
+                  <th>Vitesse Limite</th>
+                  <th>Lieu / Emplacement</th>
+                  <th>Mode / Latence</th>
+                </tr>
+              </thead>
+              <tbody id="alertsTableRows">
+                <!-- Rempli dynamiquement -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 6 : GESTION DES MISSIONS (#view-missions)
+             ====================================================== -->
+        <section class="app-view" id="view-missions" aria-label="Gestion des missions">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></span>
+              <div>
+                <h1>Gestion des missions</h1>
+                <p>Suivi des courses, distances et clôtures d'itinéraires</p>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <select id="missionVehicleSelect" class="field field-compact" aria-label="Boîtier OBU pour réinitialisation mission"></select>
+              <button class="btn-action" id="resetMissionBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Réinitialiser mission (MQTT)</button>
+              <button class="btn-action btn-primary" id="addMissionBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Nouvelle mission</button>
+            </div>
+          </div>
+
+          <div class="table-scroll table-scroll--cards">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Véhicule</th>
+                  <th>Distance Mission</th>
+                  <th>Odomètre Clôture</th>
+                  <th>Statut</th>
+                  <th>Horodatage</th>
+                </tr>
+              </thead>
+              <tbody id="missionsTableRows">
+                <!-- Rempli dynamiquement -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 7 : UTILISATEURS (#view-users)
+             ====================================================== -->
+        <section class="app-view" id="view-users" aria-label="Utilisateurs">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>
+              <div>
+                <h1>Utilisateurs</h1>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <button class="btn-action btn-primary" id="addUser" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter un utilisateur</button>
+            </div>
+          </div>
+
+          <div class="table-scroll table-scroll--cards">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nom</th>
+                  <th>Email</th>
+                  <th>Rôle</th>
+                  <th>Compte</th>
+                  <th class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="userRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VUE 8 : PARAMÈTRES (#view-settings)
+             ====================================================== -->
+        <section class="app-view" id="view-settings" aria-label="Paramètres">
+          <div class="page-heading">
+            <div class="page-title">
+              <span class="icon-badge is-neutral"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></span>
+              <div>
+                <h1>Paramètres</h1>
+              </div>
+            </div>
+            <div class="heading-actions">
+              <button class="btn-action btn-primary" id="saveSettingsBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Enregistrer</button>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg></span>
+                  <div>
+                    <h2>Cadence &amp; Économie d'Énergie (OBU)</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setTelemInterval">Fréquence d'envoi télémétrie</label>
+                  <div class="input-unit"><input type="number" id="setTelemInterval" class="field" min="1" max="300" value="30"><span class="unit-tag">sec</span></div>
+                </div>
+                <div class="form-group">
+                  <label for="setSdInterval">Intervalle d'archivage boîte noire SD</label>
+                  <div class="input-unit"><input type="number" id="setSdInterval" class="field" min="1" max="120" value="5"><span class="unit-tag">sec</span></div>
+                </div>
+                <div class="form-group">
+                  <label for="setStopSleep">Délai d'arrêt avant mise en veille / Bilan</label>
+                  <div class="input-unit"><input type="number" id="setStopSleep" class="field" min="5" max="600" value="60"><span class="unit-tag">sec</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge is-amber"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg></span>
+                  <div>
+                    <h2>Sécurité Anti-Fraude (Hall vs GPS)</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setFraudDiffPct">Seuil d'écart toléré Hall / GPS</label>
+                  <div class="input-unit"><input type="number" id="setFraudDiffPct" class="field" min="5" max="100" value="20"><span class="unit-tag">%</span></div>
+                </div>
+                <p class="form-hint">Déclenche une alerte d'anomalie capteur si la vitesse GPS et le capteur de roue divergent au-delà de ce seuil.</p>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span>
+                  <div>
+                    <h2>Actualisation &amp; État en ligne</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setRefresh">Fréquence de rafraîchissement</label>
+                  <div class="input-unit"><input type="number" id="setRefresh" class="field" min="1" max="10" value="1"><span class="unit-tag">sec</span></div>
+                </div>
+                <div class="form-group">
+                  <label for="setOffline">Considéré hors ligne après</label>
+                  <div class="input-unit"><input type="number" id="setOffline" class="field" min="5" max="120" value="35"><span class="unit-tag">sec</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge is-blue"><svg class="ico" aria-hidden="true"><use href="#i-server"/></svg></span>
+                  <div>
+                    <h2>Broker MQTT</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setMqttBroker">Serveur Broker MQTT</label>
+                  <input type="text" id="setMqttBroker" class="field" placeholder="broker.hivemq.com" value="broker.hivemq.com">
+                </div>
+                <div class="form-group">
+                  <label for="setMqttPort">Port MQTT</label>
+                  <input type="number" id="setMqttPort" class="field" min="1" max="65535" value="1883">
+                </div>
+                <div class="form-group">
+                  <label for="setMqttTopicPrefix">Topic racine MQTT</label>
+                  <input type="text" id="setMqttTopicPrefix" class="field" placeholder="bajaj" value="bajaj">
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- Pied de page -->
+        <footer class="workspace-footer">
+          <span class="footer-brand">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-radio"/></svg>
+            OBU Monitor · Centre de contrôle de flotte
+          </span>
+          <span id="footerNotice">Serveur en ligne · En attente d'un boîtier OBU</span>
+        </footer>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Dialogues Modaux pour Utilisateurs & Véhicules -->
+  <dialog id="userDialog">
+    <form method="dialog" id="userForm">
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><h2 id="userDialogTitle">Ajouter un utilisateur</h2></div>
+      <p class="lead">Créez un compte pour un exploitant ou un administrateur</p>
+      <div class="form-group">
+        <label for="uName">Nom d'utilisateur</label>
+        <input type="text" id="uName" class="field" required>
+      </div>
+      <div class="form-group">
+        <label for="uEmail">Email</label>
+        <input type="email" id="uEmail" class="field">
+      </div>
+      <div class="form-group">
+        <label for="uPass">Mot de passe</label>
+        <input type="password" id="uPass" class="field" required minlength="6">
+      </div>
+      <div class="form-group">
+        <label for="uRole">Rôle</label>
+        <select id="uRole" class="field">
+          <option value="operateur">Exploitant / Opérateur</option>
+          <option value="admin">Administrateur</option>
+        </select>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn-action" data-close>Annuler</button>
+        <button type="submit" class="btn-action btn-primary"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="vehicleDialog">
+    <form method="dialog" id="vehicleForm">
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-truck"/></svg></span><h2>Enregistrer un boîtier OBU</h2></div>
+      <p class="lead">Identification, modem SIM800L et géométrie de roue (synchronisation MQTT automatique)</p>
+      <div class="form-group">
+        <label for="regDeviceId">Identifiant du boîtier (<code>id_boitier</code>)</label>
+        <input type="text" id="regDeviceId" class="field" required placeholder="BAJAJ-OBU-02" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="regSimNumber">Numéro carte SIM (SIM800L)</label>
+        <input type="text" id="regSimNumber" class="field" placeholder="ex: +261 34 00 000 00" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="regPlate">Immatriculation</label>
+        <input type="text" id="regPlate" class="field" placeholder="ex: 4820 TAB" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="regDriver">Nom du chauffeur</label>
+        <input type="text" id="regDriver" class="field" placeholder="ex: Rakoto" autocomplete="off">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group">
+          <label for="regWheelDiam">Diamètre pneu (mm)</label>
+          <input type="number" id="regWheelDiam" class="field" value="410" min="50" max="2000" step="1" required>
+        </div>
+        <div class="form-group">
+          <label for="regMagnets">Nombre d'aimants (N)</label>
+          <input type="number" id="regMagnets" class="field" value="4" min="1" max="32" step="1" required>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="regSpeedLimit">Vitesse maximale autorisée (km/h)</label>
+        <input type="number" id="regSpeedLimit" class="field" value="50" min="10" max="150" step="1" required>
+      </div>
+      <div class="notice-box is-info" id="regPhysicsPreview" style="font-size:12px;">
+        <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+        <span>Circonférence P = 1,288 m · d₀ = 0,322 m · Pré-alerte : 45 km/h · Critique : 50 km/h</span>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn-action" data-close>Annuler</button>
+        <button type="submit" class="btn-action btn-primary"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Enregistrer &amp; Synchroniser</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span><h2 id="confirmTitle">Confirmation</h2></div>
+      <p id="confirmText" class="lead">Voulez-vous vraiment effectuer cette action ?</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn-action" data-close value="cancel">Annuler</button>
+        <button type="submit" class="btn-action btn-primary" id="confirmOk" value="ok"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Confirmer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Notification Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Scripts JavaScript -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="./assets/js/config.js"></script>
+  <script src="./assets/js/api.js"></script>
+  <script src="./assets/js/app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

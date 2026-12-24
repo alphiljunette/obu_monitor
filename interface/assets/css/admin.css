@@ -1,0 +1,15 @@
+/* ==========================================================
+   OBU Monitor — Compléments propres à la console d'administration.
+   Tout le reste (cartes, tableaux, formulaires, boutons, paramètres)
+   est partagé avec la supervision via theme.css et app.css.
+   ========================================================== */
+
+/* Panneaux d'onglets : seul l'onglet actif est affiché (attribut hidden géré par admin.js) */
+.admin-wrap [role="tabpanel"][hidden] { display: none; }
+
+/* Clé API du boîtier */
+.key-mask--block { display: block; padding: 12px 14px; font-size: 14px; text-align: center; word-break: break-all; user-select: all; }
+
+/* Banc de test : titres de cartes avec icône */
+.wokwi-card h3 .icon-badge { width: 30px; height: 30px; }
+.wokwi-card h3 .icon-badge .ico { width: 16px; height: 16px; }

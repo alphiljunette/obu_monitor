@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Administration · OBU Monitor</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OBU Monitor">
+  <link rel="apple-touch-icon" href="assets/images/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="./assets/css/theme.css">
+  <link rel="stylesheet" href="./assets/css/app.css">
+  <link rel="stylesheet" href="./assets/css/admin.css">
+</head>
+<body class="app-body">
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <input type="checkbox" id="navToggle" class="nav-toggle" aria-label="Ouvrir ou fermer le menu">
+    <label for="navToggle" class="sidebar-overlay" aria-hidden="true"></label>
+    <!-- Barre latérale -->
+    <aside class="sidebar" id="appSidebar" aria-label="Navigation principale">
+      <label for="navToggle" class="mobile-close" aria-label="Fermer le menu"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-x"/></svg></label>
+      <a class="brand" href="./app.html">
+        <span class="brand-mark">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16.247 7.761a6 6 0 0 1 0 8.478"></path>
+            <path d="M19.075 4.933a10 10 0 0 1 0 14.134"></path>
+            <path d="M4.925 19.067a10 10 0 0 1 0-14.134"></path>
+            <path d="M7.753 16.239a6 6 0 0 1 0-8.478"></path>
+            <circle cx="12" cy="12" r="2"></circle>
+          </svg>
+        </span>
+        <span>OBU Monitor</span>
+      </a>
+
+      <div class="nav-section">Espace exploitant</div>
+      <nav class="side-nav">
+        <a class="side-link" href="./app.html#dashboard">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+            <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+            <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+            <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+          </svg>
+          Tableau de bord
+        </a>
+        <a class="side-link" href="./app.html#map">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+            <line x1="9" y1="3" x2="9" y2="18"></line>
+            <line x1="15" y1="6" x2="15" y2="21"></line>
+          </svg>
+          Carte en direct
+        </a>
+        <a class="side-link" href="./app.html#vehicles">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
+            <path d="M15 18H9"></path>
+            <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"></path>
+            <circle cx="17" cy="18" r="2"></circle>
+            <circle cx="7" cy="18" r="2"></circle>
+          </svg>
+          Ma flotte
+        </a>
+        <a class="side-link" href="./app.html#trips">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="19" r="3"></circle>
+            <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+            <circle cx="18" cy="5" r="3"></circle>
+          </svg>
+          Historique des trajets
+        </a>
+        <a class="side-link" href="./app.html#alerts">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.268 21a2 2 0 0 0 3.464 0"></path>
+            <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
+          </svg>
+          Journal des alertes
+          <span class="nav-count" id="navAlertCount">0</span>
+        </a>
+      </nav>
+
+      <div class="nav-section nav-section--spaced">Administration</div>
+      <nav class="side-nav" role="tablist">
+        <a class="side-link" href="./app.html#missions">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"></path>
+          </svg>
+          Gestion des missions
+        </a>
+        <button class="side-link active" role="tab" id="tab-users" aria-selected="true" aria-controls="panel-users" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          Utilisateurs
+        </button>
+        <button class="side-link" role="tab" id="tab-vehicles" aria-selected="false" aria-controls="panel-vehicles" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+            <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+            <circle cx="17" cy="18" r="2"></circle>
+            <circle cx="7" cy="18" r="2"></circle>
+          </svg>
+          Véhicules &amp; Clés
+        </button>
+        <button class="side-link" role="tab" id="tab-settings" aria-selected="false" aria-controls="panel-settings" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          Paramètres
+        </button>
+        <button class="side-link" role="tab" id="tab-diagnostic" aria-selected="false" aria-controls="panel-diagnostic" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+          Admin &amp; Banc de Test
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="account">
+          <div class="avatar">AD</div>
+          <div class="account-info">
+            <p class="account-name" id="userName">Administrateur</p>
+            <p class="account-role">Console Admin</p>
+          </div>
+          <button class="logout-btn" id="logout" type="button" title="Se déconnecter" aria-label="Se déconnecter">
+            <svg class="ico" aria-hidden="true"><use href="#i-log-out"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Zone principale -->
+    <main class="app-main">
+      <header class="topbar">
+        <label for="navToggle" class="menu-trigger" aria-label="Ouvrir le menu"><svg class="ico ico-lg" aria-hidden="true"><use href="#i-menu"/></svg></label>
+        <div class="breadcrumb">
+          <span class="breadcrumb-active">Administration</span>
+        </div>
+
+        <div class="topbar-right">
+          <a class="btn-action" href="./app.html">
+            <svg class="ico" aria-hidden="true"><use href="#i-arrow-left"/></svg>
+            Retour à la supervision
+          </a>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div class="admin-wrap">
+
+          <!-- Utilisateurs -->
+          <section id="panel-users" role="tabpanel" aria-labelledby="tab-users">
+            <div class="page-heading">
+              <div class="page-title">
+                <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>
+                <div>
+                  <h1>Utilisateurs</h1>
+                </div>
+              </div>
+              <div class="heading-actions">
+                <button class="btn-action btn-primary" id="addUser" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter un utilisateur</button>
+              </div>
+            </div>
+              <div class="table-scroll table-scroll--cards">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Nom</th>
+                      <th scope="col">Email</th>
+                      <th scope="col">Rôle</th>
+                      <th scope="col">Compte</th>
+                      <th scope="col" class="r">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="userRows"></tbody>
+                </table>
+              </div>
+
+              <!-- Demandes de réinitialisation de mot de passe en attente -->
+              <div class="panel panel--spaced" id="pendingResetPanel" style="margin-top:20px;">
+                <div class="panel-heading">
+                  <div class="panel-title">
+                    <span class="icon-badge is-amber"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg></span>
+                    <div>
+                      <h2>Demandes de réinitialisation de mot de passe</h2>
+                    </div>
+                  </div>
+                  <button class="btn-action" id="refreshResetsBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Actualiser</button>
+                </div>
+                <div class="table-scroll table-scroll--cards" style="border:0;box-shadow:none;">
+                  <table class="admin-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Utilisateur</th>
+                        <th scope="col">Date de demande</th>
+                        <th scope="col">Statut</th>
+                        <th scope="col" class="r">Décision</th>
+                      </tr>
+                    </thead>
+                    <tbody id="resetRequestRows">
+                      <tr><td colspan="4" class="empty">Aucune demande en attente.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+          </section>
+
+          <!-- Véhicules -->
+          <section id="panel-vehicles" role="tabpanel" aria-labelledby="tab-vehicles" hidden>
+            <div class="page-heading">
+              <div class="page-title">
+                <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-truck"/></svg></span>
+                <div>
+                  <h1>Véhicules &amp; Boîtiers OBU</h1>
+                </div>
+              </div>
+              <div class="heading-actions">
+                <button class="btn-action btn-primary" id="addVehicle" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter un véhicule</button>
+              </div>
+            </div>
+              <div class="table-scroll table-scroll--cards">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Véhicule &amp; Pneu</th>
+                      <th scope="col">Plaque &amp; SIM800L</th>
+                      <th scope="col">Conducteur</th>
+                      <th scope="col">Seuils (Pré / Max)</th>
+                      <th scope="col">Boîtier &amp; Sync Config</th>
+                      <th scope="col" class="r">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="vehicleRows"></tbody>
+                </table>
+              </div>
+          </section>
+
+          <!-- Paramètres -->
+          <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+            <div class="page-heading">
+              <div class="page-title">
+                <span class="icon-badge is-neutral"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></span>
+                <div>
+                  <h1>Paramètres</h1>
+                </div>
+              </div>
+              <div class="heading-actions">
+                <button class="btn-action btn-primary" type="submit" form="settingsForm"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Enregistrer</button>
+              </div>
+            </div>
+            <form id="settingsForm" class="settings-grid" novalidate>
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg></span>
+                  <div>
+                    <h2>Cadence &amp; Économie d'Énergie (OBU)</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setTelemInterval">Fréquence d'envoi télémétrie</label>
+                  <div class="input-unit"><input type="number" id="setTelemInterval" name="telemInterval" class="field" min="1" max="300" step="1" required><span class="unit-tag">sec</span></div>
+                </div>
+                <div class="form-group">
+                  <label for="setSdInterval">Intervalle d'archivage boîte noire SD</label>
+                  <div class="input-unit"><input type="number" id="setSdInterval" name="sdInterval" class="field" min="1" max="120" step="1" required><span class="unit-tag">sec</span></div>
+                </div>
+                <div class="form-group">
+                  <label for="setStopSleep">Délai d'arrêt avant mise en veille / Bilan</label>
+                  <div class="input-unit"><input type="number" id="setStopSleep" name="stopSleep" class="field" min="5" max="600" step="1" required><span class="unit-tag">sec</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge is-amber"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg></span>
+                  <div>
+                    <h2>Sécurité Anti-Fraude (Hall vs GPS)</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setFraudDiffPct">Seuil d'écart toléré Hall / GPS</label>
+                  <div class="input-unit"><input type="number" id="setFraudDiffPct" name="fraudDiffPct" class="field" min="5" max="100" step="1" required><span class="unit-tag">%</span></div>
+                </div>
+                <p class="form-hint">Déclenche une alerte d'anomalie capteur si la vitesse GPS et le capteur de roue divergent au-delà de ce seuil.</p>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span>
+                  <div>
+                    <h2>Actualisation &amp; État en ligne</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setRefresh">Actualisation</label>
+                  <div class="input-unit"><input type="number" id="setRefresh" name="refresh" class="field" min="1" max="60" step="1" required><span class="unit-tag">sec</span></div>
+                </div>
+                <div class="form-group">
+                  <label for="setOffline">Considéré hors ligne après</label>
+                  <div class="input-unit"><input type="number" id="setOffline" name="offline" class="field" min="5" max="600" step="1" required><span class="unit-tag">sec</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div class="panel-title">
+                  <span class="icon-badge is-blue"><svg class="ico" aria-hidden="true"><use href="#i-server"/></svg></span>
+                  <div>
+                    <h2>Broker MQTT</h2>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-fields">
+                <div class="form-group">
+                  <label for="setMqttBroker">Serveur Broker MQTT</label>
+                  <input id="setMqttBroker" name="mqttBroker" type="text" required class="field" placeholder="broker.hivemq.com">
+                </div>
+                <div class="form-group">
+                  <label for="setMqttPort">Port Broker MQTT</label>
+                  <input id="setMqttPort" name="mqttPort" type="number" min="1" max="65535" step="1" required class="field" placeholder="1883">
+                </div>
+                <div class="form-group">
+                  <label for="setMqttTopicPrefix">Topic racine MQTT</label>
+                  <input id="setMqttTopicPrefix" name="mqttTopicPrefix" type="text" required class="field" placeholder="bajaj">
+                </div>
+              </div>
+            </section>
+
+            <p class="form-msg" role="alert" data-msg></p>
+          </form>
+          </section>
+
+          <!-- Admin & Banc de Test -->
+          <section id="panel-diagnostic" role="tabpanel" aria-labelledby="tab-diagnostic" hidden>
+            <div class="page-heading">
+              <div class="page-title">
+                <span class="icon-badge is-blue"><svg class="ico" aria-hidden="true"><use href="#i-flask"/></svg></span>
+                <div>
+                  <h1>Admin &amp; Banc de Test</h1>
+                </div>
+              </div>
+              <div class="heading-actions">
+                <span class="status-pill online" id="simTopPill"><i class="dot"></i><span id="simTopPillText">Banc de test prêt</span></span>
+              </div>
+            </div>
+
+            <div class="notice-box is-info panel--spaced">
+              <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+              <span id="simMessage">Initialisation du moniteur MQTT…</span>
+            </div>
+
+            <div class="filter-bar" id="diagSubNav" role="tablist" aria-label="Sous-sections du banc de test">
+              <button type="button" class="btn-action btn-primary" data-diag-sub="fleet" aria-selected="true"><svg class="ico" aria-hidden="true"><use href="#i-cpu"/></svg>Boîtier Test &amp; Console MQTT</button>
+              <button type="button" class="btn-action" data-diag-sub="map" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg>Carte en direct</button>
+              <button type="button" class="btn-action" data-diag-sub="history" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-route"/></svg>Historique des trajets</button>
+              <button type="button" class="btn-action" data-diag-sub="alerts" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Journal des alertes <span class="nav-count" id="simNavAlertCount" style="margin-left:4px;">0</span></button>
+            </div>
+
+            <!-- Sous-section 1 : Configuration & Contrôle Wokwi + Console MQTT en direct -->
+            <div class="diag-subpanel" id="diagSub-fleet">
+              <div class="panel panel--spaced">
+                <div class="panel-heading">
+                  <div class="panel-title">
+                    <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-cpu"/></svg></span>
+                    <div>
+                      <h2>Configuration &amp; Contrôle du Boîtier Test Wokwi</h2>
+                      <p id="simFleetCount">0 boîtier de test enregistré</p>
+                    </div>
+                  </div>
+                  <div class="heading-actions">
+                    <button class="btn-action btn-primary" id="simAddVehicleBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Enregistrer un boîtier test</button>
+                  </div>
+                </div>
+                <div class="tool-row" style="margin-bottom:14px;flex-wrap:wrap;">
+                  <select id="diagVehicleSelect" class="field field-compact" aria-label="Boîtier test cible"></select>
+                  <button class="btn-action" id="diagResetMission" type="button"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Réinitialiser mission (MQTT)</button>
+                  <button class="btn-action" id="simClearDataBtn" type="button" style="color:var(--destructive);"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>Vider les données de test</button>
+                </div>
+                <div class="vehicle-cards" id="simFleetCards"></div>
+              </div>
+
+              <div class="panel panel--spaced">
+                <div class="panel-heading">
+                  <div class="panel-title">
+                    <span class="icon-badge is-blue"><svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg></span>
+                    <div>
+                      <h2>Console de Trames Brutes (Moniteur MQTT en direct)</h2>
+                    </div>
+                  </div>
+                  <span class="status-pill offline" id="simRawCountBadge">0 trame</span>
+                </div>
+                <pre id="simRawMqttConsole" style="margin:0;padding:14px 16px;background:#111827;color:#e2e8f0;border-radius:0;font-family:var(--font-sans);font-size:12.5px;line-height:1.5;max-height:280px;overflow:auto;white-space:pre-wrap;">En attente de trames JSON depuis Wokwi (telemetry / history)…</pre>
+              </div>
+            </div>
+
+            <!-- Sous-section 3 : Voir la carte en direct (Simulation uniquement) -->
+            <div class="diag-subpanel" id="diagSub-map" hidden>
+              <div class="tracking-grid">
+                <div class="panel">
+                  <div class="map-wrap map-wrap--tall">
+                    <div id="simLiveMap" class="fleet-map"></div>
+                    <div class="map-location">
+                      <svg class="ico ico-sm text-primary" aria-hidden="true"><use href="#i-pin"/></svg>
+                      <span id="simMapLocationLabel">Position simulation en attente…</span>
+                    </div>
+                    <div class="map-legend">
+                      <span class="legend-item"><i class="dot text-success"></i> Normal</span>
+                      <span class="legend-item"><i class="dot text-warning"></i> Pré-alerte</span>
+                      <span class="legend-item"><i class="dot text-danger"></i> Survitesse</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="panel">
+                  <div class="panel-heading">
+                    <div class="panel-title">
+                      <span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg></span>
+                      <div>
+                        <h2>Boîtiers simulés</h2>
+                        <p id="simMapListCount">0 véhicule</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="vehicle-list" id="simMapVehicleList"></div>
+                </div>
+              </div>
+              <div id="simQuickBar" class="quickbar">
+                <strong id="simBarVehName">—</strong>
+                <span id="simBarVehId" class="qb-muted">ID : —</span>
+                <span class="status-pill offline" id="simBarVehStatus"><i class="dot"></i>Hors ligne</span>
+                <span id="simBarVehSpeed" class="qb-strong num">Hall : 0 km/h</span>
+                <span id="simBarVehGnss" class="qb-muted">GPS : —</span>
+                <span id="simBarVehMission" class="qb-muted">Mission : 0,000 km</span>
+                <span id="simBarVehVmax" class="qb-muted">Vmax : 0,0 km/h</span>
+                <span id="simBarVehOdo" class="qb-muted">Odo : 0,00 km</span>
+                <span id="simBarVehUpdated" class="qb-muted qb-end">MàJ : —</span>
+              </div>
+            </div>
+
+            <!-- Sous-section 4 : Voir l'historique (Simulation uniquement) -->
+            <div class="diag-subpanel" id="diagSub-history" hidden>
+              <div class="filter-bar">
+                <span class="filter-label"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg>Filtres</span>
+                <div class="filter-field">
+                  <label for="simHistVehicle">Boîtier test</label>
+                  <select id="simHistVehicle" class="field"></select>
+                </div>
+                <div class="filter-field">
+                  <label for="simHistDate">Date</label>
+                  <input type="date" id="simHistDate" class="field">
+                </div>
+                <div class="filter-field">
+                  <label for="simHistoryStartTime">De</label>
+                  <input type="time" id="simHistoryStartTime" class="field">
+                </div>
+                <div class="filter-field">
+                  <label for="simHistoryEndTime">À</label>
+                  <input type="time" id="simHistoryEndTime" class="field">
+                </div>
+                <div class="filter-field">
+                  <label for="simHistFilter">Affichage</label>
+                  <select id="simHistFilter" class="field">
+                    <option value="all">Trajet complet</option>
+                    <option value="infractions">Infractions uniquement</option>
+                  </select>
+                </div>
+                <button class="btn-action" id="simTripsExportBtn" type="button" style="margin-left:auto;"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Exporter</button>
+              </div>
+              <div class="kpi-grid" style="margin-bottom:16px;">
+                <div class="kpi kpi--compact"><span class="kpi-top">Points / Infractions</span><div class="kpi-value" id="simStatCount">—</div></div>
+                <div class="kpi kpi--compact"><span class="kpi-top">Latence moyenne</span><div class="kpi-value" id="simStatAvg">—</div></div>
+                <div class="kpi kpi--compact"><span class="kpi-top">Latence max</span><div class="kpi-value" id="simStatMax">—</div></div>
+                <div class="kpi kpi--compact"><span class="kpi-top">Différé (SD)</span><div class="kpi-value" id="simStatDeferred">—</div></div>
+              </div>
+              <div class="panel panel--spaced">
+                <div class="map-wrap map-wrap--history">
+                  <div id="simHistMap" class="fleet-map"></div>
+                  <p class="map-note" id="simHistNote" hidden></p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Heure</th><th>Vitesse Hall</th><th>Vitesse GNSS</th><th>Cumul</th><th>Vmax</th><th>Odomètre</th><th>Zone / État</th><th>Source</th><th>GPS</th>
+                    </tr>
+                  </thead>
+                  <tbody id="simHistRows">
+                    <tr><td colspan="9" class="empty">Aucun point de simulation enregistré.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sous-section 5 : Journal des alertes (Simulation uniquement) -->
+            <div class="diag-subpanel" id="diagSub-alerts" hidden>
+              <div class="page-heading" style="margin-bottom:16px;">
+                <div class="page-title">
+                  <div>
+                    <h2 style="margin:0;font-size:17px;">Journal des alertes de simulation</h2>
+                    <p style="margin:2px 0 0;font-size:13px;color:var(--muted-foreground);">Pré-alertes et survitesses enregistrées dans le banc de test</p>
+                  </div>
+                </div>
+                <div class="heading-actions">
+                  <button class="btn-action" id="simAlertsExportBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Exporter</button>
+                </div>
+              </div>
+              <div class="table-scroll table-scroll--cards">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Horodatage</th><th>Véhicule</th><th>Vitesse</th><th>Limite</th><th>Position</th><th>Mode / Latence</th>
+                    </tr>
+                  </thead>
+                  <tbody id="simAlertsRows">
+                    <tr><td colspan="6" class="empty">Aucune alerte enregistrée en simulation.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modale Nouvel utilisateur -->
+  <dialog id="userDialog">
+    <form id="userForm" method="dialog" novalidate>
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><h2 id="userDialogTitle">Ajouter un utilisateur</h2></div>
+      <div class="form-group">
+        <label for="nuName">Nom</label>
+        <input id="nuName" name="username" type="text" required class="field" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="nuEmail">Email</label>
+        <input id="nuEmail" name="email" type="email" required class="field" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="nuPass">Mot de passe</label>
+        <input id="nuPass" name="password" type="text" required minlength="6" class="field" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="nuRole">Rôle</label>
+        <select id="nuRole" name="role" class="field">
+          <option value="operateur">Exploitant / Opérateur</option>
+          <option value="admin">Administrateur</option>
+        </select>
+      </div>
+      <p class="form-msg" role="alert" data-msg></p>
+      <div class="dialog-actions">
+        <button class="btn-action" type="button" data-close>Annuler</button>
+        <button class="btn-action btn-primary" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modale Modifier E-mail utilisateur/admin -->
+  <dialog id="emailDialog">
+    <form id="emailForm" method="dialog" novalidate>
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg></span><h2>Modifier l'adresse e-mail</h2></div>
+      <p class="lead" id="emailDialogLead">Adresse utilisée pour les confirmations de sécurité</p>
+      <div class="form-group">
+        <label for="editEmailInput">Nouvelle adresse e-mail</label>
+        <input id="editEmailInput" name="email" type="email" required class="field" autocomplete="email" placeholder="admin@exemple.com">
+      </div>
+      <p class="form-msg" role="alert" data-msg></p>
+      <div class="dialog-actions">
+        <button class="btn-action" type="button" data-close>Annuler</button>
+        <button class="btn-action btn-primary" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modale Véhicule Production (avec paramètres physiques OBU) -->
+  <dialog id="vehicleDialog">
+    <form id="vehicleForm" method="dialog" novalidate>
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-truck"/></svg></span><h2 id="vehicleDialogTitle">Ajouter un véhicule</h2></div>
+      <div class="form-group">
+        <label for="vId">Identifiant du véhicule (ID)</label>
+        <input id="vId" name="id" type="text" required class="field" placeholder="ex: BAJAJ-OBU-01">
+      </div>
+      <div class="form-group">
+        <label for="vImei">Identifiant boîtier / IMEI (<code>id_boitier</code>)</label>
+        <input id="vImei" name="imei" type="text" required class="field" placeholder="ex: BAJAJ-OBU-01">
+      </div>
+      <div class="form-group">
+        <label for="vSimNumber">Numéro carte SIM (SIM800L)</label>
+        <input id="vSimNumber" name="numero_sim" type="text" class="field" placeholder="ex: +261 34 00 000 00">
+      </div>
+      <div class="form-group">
+        <label for="vName">Nom affiché</label>
+        <input id="vName" name="name" type="text" required class="field" placeholder="ex: Véhicule 01">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group">
+          <label for="vPlate">Plaque d'immatriculation</label>
+          <input id="vPlate" name="plate" type="text" class="field" placeholder="2345 TBA">
+        </div>
+        <div class="form-group">
+          <label for="vDriver">Conducteur assigné</label>
+          <input id="vDriver" name="driver" type="text" class="field" placeholder="Nom du chauffeur">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div class="form-group">
+          <label for="vWheelDiam">Diamètre pneu (mm)</label>
+          <input id="vWheelDiam" name="diametre_pneu_mm" type="number" min="50" max="2000" step="1" class="field" value="410" required>
+        </div>
+        <div class="form-group">
+          <label for="vMagnets">Nb aimants (N)</label>
+          <input id="vMagnets" name="nb_aimants" type="number" min="1" max="32" step="1" class="field" value="4" required>
+        </div>
+        <div class="form-group">
+          <label for="vMax">Vitesse max (km/h)</label>
+          <input id="vMax" name="maxSpeed" type="number" min="10" max="200" class="field" placeholder="50">
+        </div>
+      </div>
+      <div class="notice-box is-info" id="vPhysicsPreview" style="font-size:12px;">
+        <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+        <span>P = 1,288 m · d₀ = 0,322 m · Pré-alerte : 45 km/h · Critique : 50 km/h</span>
+      </div>
+      <p class="form-msg" role="alert" data-msg></p>
+      <div class="dialog-actions">
+        <button class="btn-action" type="button" data-close>Annuler</button>
+        <button class="btn-action btn-primary" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Enregistrer &amp; Synchroniser</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modale Enregistrer une flotte de test -->
+  <dialog id="simVehicleDialog">
+    <form id="simVehicleForm" method="dialog" novalidate>
+      <div class="dialog-head"><span class="icon-badge is-blue"><svg class="ico" aria-hidden="true"><use href="#i-flask"/></svg></span><h2>Enregistrer un boîtier de test</h2></div>
+      <div class="form-group">
+        <label for="svDeviceId">Identifiant du boîtier</label>
+        <input id="svDeviceId" type="text" required class="field" placeholder="ex: BAJAJ-SIM-02">
+      </div>
+      <div class="form-group">
+        <label for="svSimNumber">Numéro carte SIM (SIM800L test)</label>
+        <input id="svSimNumber" type="text" class="field" placeholder="ex: +261 34 00 000 02">
+      </div>
+      <div class="form-group">
+        <label for="svName">Nom du véhicule test</label>
+        <input id="svName" type="text" class="field" placeholder="ex: Test Wokwi-02">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group">
+          <label for="svPlate">Immatriculation test</label>
+          <input id="svPlate" type="text" class="field" placeholder="SIM-2026-02">
+        </div>
+        <div class="form-group">
+          <label for="svDriver">Opérateur / Testeur</label>
+          <input id="svDriver" type="text" class="field" placeholder="Banc Wokwi">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div class="form-group">
+          <label for="svWheelDiam">Diamètre (mm)</label>
+          <input id="svWheelDiam" type="number" min="50" max="2000" value="410" class="field" required>
+        </div>
+        <div class="form-group">
+          <label for="svMagnets">Aimants (N)</label>
+          <input id="svMagnets" type="number" min="1" max="32" value="4" class="field" required>
+        </div>
+        <div class="form-group">
+          <label for="svMax">Vmax (km/h)</label>
+          <input id="svMax" type="number" min="10" max="200" value="50" class="field" required>
+        </div>
+      </div>
+      <p class="form-msg" role="alert" data-msg></p>
+      <div class="dialog-actions">
+        <button class="btn-action" type="button" data-close>Annuler</button>
+        <button class="btn-action btn-primary" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Créer véhicule test</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Clé du boîtier -->
+  <dialog id="keyDialog">
+    <div class="dialog-body">
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg></span><h2 id="keyDialogTitle">Clé API du boîtier</h2></div>
+      <p class="lead">Copiez cette clé dans le microcontrôleur du boîtier (en-tête <code>X-API-Key</code>) :</p>
+      <output class="key-mask key-mask--block" id="keyValue"></output>
+      <div class="dialog-actions">
+        <button class="btn-action" type="button" id="copyKey">Copier la clé</button>
+        <button class="btn-action btn-primary" type="button" data-close>Fermer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Confirmation -->
+  <dialog id="confirmDialog">
+    <form method="dialog" class="dialog-body">
+      <div class="dialog-head"><span class="icon-badge"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span><h2 id="confirmTitle">Confirmation</h2></div>
+      <p id="confirmText" class="lead"></p>
+      <div class="dialog-actions">
+        <button class="btn-action" value="cancel" type="submit">Annuler</button>
+        <button class="btn-action btn-primary" value="ok" id="confirmOk" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Confirmer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    /* Mobile : referme le tiroir de navigation après un choix (sans effet sur la logique d'admin.js) */
+    document.querySelectorAll(".sidebar .side-link").forEach(function (l) {
+      l.addEventListener("click", function () { var c = document.getElementById("navToggle"); if (c) c.checked = false; });
+    });
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="./assets/js/config.js"></script>
+  <script src="./assets/js/api.js"></script>
+  <script src="./assets/js/admin.js"></script>
+  <script>
+    if ("serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
