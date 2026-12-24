@@ -10,6 +10,8 @@ import threading
 import time
 import secrets
 import math
+import urllib.request
+import urllib.error
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from urllib.parse import urlparse, parse_qs, unquote
@@ -69,6 +71,9 @@ def load_dotenv_file(env_path=None, override=False):
     candidates = [env_path] if env_path else [
         ENV_FILE,
         os.path.join(os.path.dirname(DATA_DIR), ".env"),
+        os.path.join(os.path.dirname(DATA_DIR), "interface", ".env"),
+        os.path.join(os.getcwd(), ".env"),
+        os.path.join(os.getcwd(), "interface", ".env"),
         get_resource_path(".env"),
     ]
     loaded = []
@@ -1386,6 +1391,15 @@ def _get_admin_emails():
 def _smtp_is_configured():
     return bool(os.environ.get("SMTP_HOST", "").strip() and os.environ.get("SMTP_USER", "").strip() and os.environ.get("SMTP_PASSWORD", "").strip())
 
+def _https_email_is_configured():
+    return bool(
+        os.environ.get("BREVO_API_KEY", "").strip()
+        or os.environ.get("RESEND_API_KEY", "").strip()
+    )
+
+def _email_delivery_is_configured():
+    return _smtp_is_configured() or _https_email_is_configured()
+
 def save_smtp_env_file(values):
     """Relie et persiste directement les variables SMTP dans os.environ et dans interface/.env."""
     cleaned = {}
@@ -1444,15 +1458,21 @@ def get_smtp_config_summary():
     from_addr = os.environ.get("SMTP_FROM", "").strip() or user
     use_ssl = os.environ.get("SMTP_USE_SSL", "").strip().lower() in ("1", "true", "yes") or port_num == 465
     admin_env = os.environ.get("SMTP_ADMIN_EMAIL", "").strip()
-    configured = bool(host and user and pwd)
+    https_cfg = _https_email_is_configured()
+    smtp_cfg = bool(host and user and pwd)
+    configured = smtp_cfg or https_cfg
     if not configured:
         source = "non_configure"
+    elif https_cfg and not smtp_cfg:
+        source = "api_https"
     elif "SMTP_HOST" in _dotenv_loaded_keys or "SMTP_USER" in _dotenv_loaded_keys:
         source = ".env"
     else:
         source = "env_systeme"
     return {
         "configured": configured,
+        "smtp_configured": smtp_cfg,
+        "https_api_configured": https_cfg,
         "source": source,
         "env_file_exists": os.path.isfile(ENV_FILE),
         "host": host,
@@ -1488,24 +1508,99 @@ def _send_smtp_sync(to_emails, subject, html_body, text_body):
     msg.attach(MIMEText(html_body, "html", "utf-8"))
 
     if use_ssl:
-        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as srv_mail:
+        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=8) as srv_mail:
             srv_mail.login(smtp_user, smtp_pass)
             srv_mail.sendmail(smtp_from, to_emails, msg.as_string())
     else:
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as srv_mail:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=8) as srv_mail:
             srv_mail.starttls()
             srv_mail.login(smtp_user, smtp_pass)
             srv_mail.sendmail(smtp_from, to_emails, msg.as_string())
 
+def _send_via_https_api(to_emails, subject, html_body, text_body):
+    """Envoie l'e-mail via API HTTP (port 443, compatible Render Free Tier sans blocage SMTP)."""
+    brevo_key = os.environ.get("BREVO_API_KEY", "").strip()
+    resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+    from_addr = (
+        os.environ.get("SMTP_FROM", "").strip()
+        or os.environ.get("SMTP_USER", "").strip()
+        or os.environ.get("EMAIL_FROM", "").strip()
+    )
+    if brevo_key:
+        if not from_addr:
+            raise ValueError("Adresse d'expediteur requise (SMTP_FROM ou SMTP_USER) pour l'API Brevo.")
+        payload = json.dumps({
+            "sender": {"name": "OBU Monitor", "email": from_addr},
+            "to": [{"email": addr} for addr in to_emails],
+            "subject": subject,
+            "htmlContent": html_body,
+            "textContent": text_body,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=payload,
+            method="POST",
+            headers={
+                "accept": "application/json",
+                "content-type": "application/json",
+                "api-key": brevo_key,
+            },
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"Erreur API Brevo HTTP {resp.status}")
+        return
+    if resend_key:
+        sender = f"OBU Monitor <{from_addr}>" if from_addr else "OBU Monitor <onboarding@resend.dev>"
+        payload = json.dumps({
+            "from": sender,
+            "to": to_emails,
+            "subject": subject,
+            "html": html_body,
+            "text": text_body,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=payload,
+            method="POST",
+            headers={
+                "content-type": "application/json",
+                "authorization": f"Bearer {resend_key}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"Erreur API Resend HTTP {resp.status}")
+        return
+    raise ValueError("Aucune API e-mail HTTPS configuree (BREVO_API_KEY ou RESEND_API_KEY).")
+
+def _send_email_sync(to_emails, subject, html_body, text_body):
+    """Tente l'envoi via SMTP puis via API HTTPS de secours si configuree."""
+    if not to_emails:
+        raise ValueError("Aucun destinataire e-mail administrateur defini.")
+    if _smtp_is_configured():
+        try:
+            _send_smtp_sync(to_emails, subject, html_body, text_body)
+            return "smtp"
+        except Exception as smtp_err:
+            if _https_email_is_configured():
+                _send_via_https_api(to_emails, subject, html_body, text_body)
+                return "https_api"
+            raise smtp_err
+    if _https_email_is_configured():
+        _send_via_https_api(to_emails, subject, html_body, text_body)
+        return "https_api"
+    raise ValueError("Service e-mail non configure (configurez .env ou les variables SMTP/API).")
+
 def _deliver_smtp_email_async(to_emails, subject, html_body, text_body):
-    """Envoie l'e-mail HTML en arriere-plan via smtplib si les variables SMTP sont definies."""
-    if not (_smtp_is_configured() and to_emails):
+    """Envoie l'e-mail HTML en arriere-plan si les variables SMTP ou API HTTPS sont definies."""
+    if not (_email_delivery_is_configured() and to_emails):
         return
 
     def _worker():
         try:
-            _send_smtp_sync(to_emails, subject, html_body, text_body)
-            print(f"[SMTP OK] E-mail de confirmation envoye a {', '.join(to_emails)}")
+            method = _send_email_sync(to_emails, subject, html_body, text_body)
+            print(f"[SMTP OK] E-mail de confirmation envoye ({method}) a {', '.join(to_emails)}")
         except Exception as err:
             print(f"[SMTP ERREUR] Echec d'envoi e-mail : {err}")
 
@@ -1550,14 +1645,28 @@ def send_admin_reset_email(target_username, token, base_url):
     print(f"[AUTH RESET] Bouton VALIDER (Admin) : {approve_url}")
     print(f"[AUTH RESET] Lien REFUSER           : {reject_url}")
     print("=" * 72)
-    if admin_emails and _smtp_is_configured():
-        _deliver_smtp_email_async(
-            admin_emails,
-            f"[OBU Monitor] Valider la réinitialisation de {target_username}",
-            html_body,
-            text_body
-        )
-    return admin_emails, approve_url
+
+    email_sent = False
+    email_error = None
+    if not admin_emails:
+        email_error = "Aucune adresse e-mail administrateur definie."
+    elif not _email_delivery_is_configured():
+        email_error = "Configuration SMTP ou API e-mail absente (.env introuvable ou variables non definies)."
+    else:
+        try:
+            method = _send_email_sync(
+                admin_emails,
+                f"[OBU Monitor] Valider la réinitialisation de {target_username}",
+                html_body,
+                text_body,
+            )
+            email_sent = True
+            print(f"[SMTP OK] E-mail de confirmation envoye ({method}) a {', '.join(admin_emails)}")
+        except Exception as err:
+            email_error = str(err)
+            print(f"[SMTP ERREUR] Echec d'envoi e-mail : {err}")
+
+    return admin_emails, approve_url, email_sent, email_error
 
 def _render_reset_decision_html(title, message, ok=True):
     accent = "#0f766e" if ok else "#dc2626"
@@ -1614,11 +1723,14 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _get_public_base_url(self):
-        env_url = str(os.environ.get("VIGIE_PUBLIC_URL") or "").strip().rstrip("/")
+        env_url = str(os.environ.get("VIGIE_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
         if env_url:
             return env_url
-        host_hdr = str(self.headers.get("Host") or f"localhost:{PORT}").strip()
-        return f"http://{host_hdr}"
+        proto = str(self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip().lower()
+        if proto not in ("http", "https"):
+            proto = "http"
+        host_hdr = str(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or f"localhost:{PORT}").split(",")[0].strip()
+        return f"{proto}://{host_hdr}"
 
     def _resolve_reset_request(self, token):
         req = state["reset_requests"].get(token)
@@ -1691,14 +1803,19 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             }
             state["reset_requests"][token] = req_entry
             save_data()
-            admin_emails, _ = send_admin_reset_email(user["username"], token, self._get_public_base_url())
+            admin_emails, _, email_sent, email_error = send_admin_reset_email(user["username"], token, self._get_public_base_url())
             self._send_json({
                 "status": "PENDING",
                 "token": token,
                 "username": user["username"],
                 "admin_emails_count": len(admin_emails),
-                "email_sent_via_smtp": bool(admin_emails and _smtp_is_configured()),
-                "message": "Demande envoyée à l'administrateur. En attente de validation."
+                "email_sent_via_smtp": email_sent,
+                "email_error": email_error,
+                "message": (
+                    "Demande envoyée à l'administrateur. En attente de validation."
+                    if email_sent
+                    else "Demande enregistrée, mais l'envoi automatique de l'e-mail a échoué."
+                )
             })
             return
 
@@ -1988,8 +2105,8 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             if not recipients:
                 self._send_json({"message": "Aucune adresse e-mail administrateur definie (configurez l'email d'un admin ou SMTP_ADMIN_EMAIL)."}, 400)
                 return
-            if not _smtp_is_configured():
-                self._send_json({"message": "Variables SMTP incompletes (SMTP_HOST, SMTP_USER et SMTP_PASSWORD requis)."}, 400)
+            if not _email_delivery_is_configured():
+                self._send_json({"message": "Variables SMTP ou API e-mail incompletes."}, 400)
                 return
             now_lbl = datetime.now().astimezone().strftime("%d/%m/%Y à %H:%M:%S")
             html_test = (
@@ -2000,8 +2117,8 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             )
             txt_test = f"Test SMTP reussi sur OBU Monitor ({now_lbl})."
             try:
-                _send_smtp_sync(recipients, "[OBU Monitor] Test de liaison SMTP", html_test, txt_test)
-                print(f"[SMTP TEST OK] E-mail de test envoye a {', '.join(recipients)}")
+                method = _send_email_sync(recipients, "[OBU Monitor] Test de liaison SMTP", html_test, txt_test)
+                print(f"[SMTP TEST OK] E-mail de test envoye ({method}) a {', '.join(recipients)}")
                 self._send_json({
                     "status": "ok",
                     "recipients": recipients,

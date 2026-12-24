@@ -80,13 +80,23 @@
     location.href = "./app.html";
   });
 
-  function startApprovalPolling(token, username) {
+  function startApprovalPolling(token, username, meta) {
     stopApprovalPolling();
     if ($("#waitApprovalLead")) {
       $("#waitApprovalLead").textContent = "Demande envoyée à l'administrateur pour « " + username + " ».";
     }
     if ($("#waitApprovalStatus")) {
       $("#waitApprovalStatus").textContent = "En attente de validation administrateur…";
+    }
+    if (meta && meta.email_sent_via_smtp === false) {
+      const detail = meta.email_error ? (" (" + meta.email_error + ")") : "";
+      message(
+        waitForm,
+        "Attention : l'e-mail n'a pas pu être envoyé automatiquement" + detail + ". L'administrateur peut toutefois valider la demande depuis Utilisateurs dans la console Admin.",
+        false
+      );
+    } else {
+      message(waitForm, "", true);
     }
     const checkStatus = async () => {
       try {
@@ -126,7 +136,7 @@
     if (res && (res.token || res.demoToken)) {
       const tok = res.token || res.demoToken;
       show("wait");
-      startApprovalPolling(tok, res.username || uname);
+      startApprovalPolling(tok, res.username || uname, res);
     } else {
       message(forgotForm, "Demande envoyée à l'administrateur.", true);
     }
