@@ -1911,6 +1911,9 @@ def _send_via_https_api(to_emails, subject, html_body, text_body):
     )
     if brevo_key:
         if not from_addr:
+            admins = _get_admin_emails()
+            from_addr = admins[0] if admins else ""
+        if not from_addr:
             raise ValueError("Adresse d'expediteur requise (SMTP_FROM ou SMTP_USER) pour l'API Brevo.")
         payload = json.dumps({
             "sender": {"name": "OBU Monitor", "email": from_addr},
@@ -1924,14 +1927,19 @@ def _send_via_https_api(to_emails, subject, html_body, text_body):
             data=payload,
             method="POST",
             headers={
-                "accept": "application/json",
-                "content-type": "application/json",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "OBU-Monitor/1.0",
                 "api-key": brevo_key,
             },
         )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            if resp.status >= 400:
-                raise RuntimeError(f"Erreur API Brevo HTTP {resp.status}")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"Erreur API Brevo HTTP {resp.status}")
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="ignore").strip()
+            raise RuntimeError(f"Erreur API Brevo HTTP {err.code}: {detail or err.reason}")
         return
     if resend_key:
         sender = f"OBU Monitor <{from_addr}>" if from_addr else "OBU Monitor <onboarding@resend.dev>"
@@ -1947,13 +1955,19 @@ def _send_via_https_api(to_emails, subject, html_body, text_body):
             data=payload,
             method="POST",
             headers={
-                "content-type": "application/json",
-                "authorization": f"Bearer {resend_key}",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "OBU-Monitor/1.0",
+                "Authorization": f"Bearer {resend_key}",
             },
         )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            if resp.status >= 400:
-                raise RuntimeError(f"Erreur API Resend HTTP {resp.status}")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"Erreur API Resend HTTP {resp.status}")
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="ignore").strip()
+            raise RuntimeError(f"Erreur API Resend HTTP {err.code}: {detail or err.reason}")
         return
     raise ValueError("Aucune API e-mail HTTPS configuree (BREVO_API_KEY ou RESEND_API_KEY).")
 
