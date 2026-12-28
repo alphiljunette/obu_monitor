@@ -22,6 +22,11 @@ try:
 except ImportError:
     serial = None
 
+try:
+    import psycopg2
+except ImportError:
+    psycopg2 = None
+
 PORT = int(os.environ.get("PORT", 8000))
 WOKWI_PORT = 4000
 # NOTE PRODUCTION : "broker.hivemq.com" est un broker public utilise uniquement pour les tests
@@ -141,6 +146,13 @@ last_telemetry_at = None
 active_vehicle_id = "BAJAJ-SIM-01"
 
 storage_lock = threading.RLock()
+neon_lock = threading.RLock()
+_neon_conn = None
+_neon_schema_ready = False
+_neon_last_error = None
+_neon_last_error_log_at = 0.0
+_neon_last_updated = {"prod": None, "sim": None}
+_neon_last_sync_check_mono = 0.0
 mqtt_lock = threading.Lock()
 mqtt_socket = None
 _stop_event = threading.Event()
@@ -352,54 +364,355 @@ def _atomic_write_json(path, payload):
         json.dump(payload, f, indent=2, ensure_ascii=False)
     os.replace(tmp_path, path)
 
-def save_context_storage(ctx_mode="prod"):
-    """Persiste durablement sur disque un contexte complet (vehicules, live, trajets, alertes, reglages)."""
-    _, _, _, _, _, norm_mode = _ctx_keys(ctx_mode)
+def _get_database_url():
+    return str(os.environ.get("DATABASE_URL") or "").strip()
+
+def _neon_is_enabled():
+    return bool(_get_database_url() and psycopg2 is not None)
+
+def _log_neon_error_throttled(msg):
+    global _neon_last_error, _neon_last_error_log_at
+    _neon_last_error = msg
+    now_m = time.monotonic()
+    if now_m - _neon_last_error_log_at >= 15.0:
+        _neon_last_error_log_at = now_m
+        print(f"[NEON] {msg}")
+
+def _close_neon_connection():
+    global _neon_conn
+    conn = _neon_conn
+    _neon_conn = None
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+def _get_neon_connection():
+    """Retourne une connexion PostgreSQL Neon active (SSL) ou None si hors-ligne / non configuree."""
+    global _neon_conn, _neon_schema_ready, _neon_last_error
+    dsn = _get_database_url()
+    if not dsn or psycopg2 is None:
+        return None
+    if dsn.startswith("postgres://"):
+        dsn = "postgresql://" + dsn[len("postgres://"):]
+    with neon_lock:
+        if _neon_conn is not None and not getattr(_neon_conn, "closed", 1):
+            return _neon_conn
+        connect_kwargs = {"connect_timeout": 5}
+        low_dsn = dsn.lower()
+        if "sslmode=" not in low_dsn and "localhost" not in low_dsn and "127.0.0.1" not in low_dsn:
+            connect_kwargs["sslmode"] = "require"
+        try:
+            conn = psycopg2.connect(dsn, **connect_kwargs)
+            conn.autocommit = False
+            if not _neon_schema_ready:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS obu_state (
+                            store_key TEXT PRIMARY KEY,
+                            payload JSONB NOT NULL,
+                            updated_at TIMESTAMPTZ DEFAULT NOW()
+                        )
+                        """
+                    )
+                conn.commit()
+                _neon_schema_ready = True
+            _neon_conn = conn
+            _neon_last_error = None
+            return conn
+        except Exception as err:
+            _close_neon_connection()
+            _log_neon_error_throttled(f"Connexion impossible (repli JSON local) : {err}")
+            return None
+
+def _build_context_payload(norm_mode):
+    """Construit le dictionnaire complet d'etat a persister pour 'prod' ou 'sim' (sous storage_lock)."""
+    if norm_mode == "prod":
+        prod_pending = {
+            k: v for k, v in state.get("pending_configs", {}).items()
+            if v.get("mode", "prod") == "prod"
+        }
+        return {
+            "settings": state["settings"],
+            "users": state["users"],
+            "vehicles": state["vehicles"],
+            "live": state["live"],
+            "tracks": state["tracks"],
+            "infractions": state["infractions"],
+            "host_location": host_location,
+            "pending_configs": prod_pending,
+            "reset_requests": state["reset_requests"],
+            "saved_at": datetime.now().astimezone().isoformat(),
+        }
+    sim_pending = {
+        k: v for k, v in state.get("pending_configs", {}).items()
+        if v.get("mode") == "sim"
+    }
+    with sim_frames_lock:
+        frames_snap = list(sim_raw_frames[-SIM_RAW_FRAMES_MAX:])
+    return {
+        "sim_settings": state["sim_settings"],
+        "sim_vehicles": state["sim_vehicles"],
+        "sim_live": state["sim_live"],
+        "sim_tracks": state["sim_tracks"],
+        "sim_infractions": state["sim_infractions"],
+        "sim_host_location": sim_host_location,
+        "active_vehicle_id": active_vehicle_id,
+        "active_sim_config": state.get("active_sim_config"),
+        "sim_raw_frames": frames_snap,
+        "pending_configs": sim_pending,
+        "saved_at": datetime.now().astimezone().isoformat(),
+    }
+
+def _write_local_fleet_data_unlocked():
+    """Ecrit fleet_data.json localement (sous storage_lock)."""
+    try:
+        data = {
+            "settings": state["settings"],
+            "sim_settings": state["sim_settings"],
+            "users": state["users"],
+            "vehicles": state["vehicles"],
+            "sim_vehicles": state["sim_vehicles"],
+            "reset_requests": state["reset_requests"],
+        }
+        _atomic_write_json(DATA_FILE, data)
+    except Exception as e:
+        print(f"[BDD] Erreur ecriture {DATA_FILE} : {e}")
+
+def _write_local_context_unlocked(norm_mode, payload):
+    """Ecrit prod_storage.json ou sim_storage.json localement (sous storage_lock)."""
     prod_path, sim_path = _storage_paths()
+    target_path = prod_path if norm_mode == "prod" else sim_path
+    _atomic_write_json(target_path, payload)
+
+def _apply_context_payload_unlocked(norm_mode, pdata):
+    """Applique un payload ('prod' ou 'sim') en memoire puis met a jour le cache JSON local (sous storage_lock)."""
+    global active_vehicle_id
+    if not isinstance(pdata, dict):
+        return
+    if norm_mode == "prod":
+        if isinstance(pdata.get("settings"), dict):
+            state["settings"].update(pdata["settings"])
+        if isinstance(pdata.get("users"), dict) and pdata["users"]:
+            state["users"] = pdata["users"]
+        if isinstance(pdata.get("vehicles"), dict):
+            state["vehicles"] = pdata["vehicles"]
+        if isinstance(pdata.get("live"), dict):
+            state["live"] = pdata["live"]
+        if isinstance(pdata.get("tracks"), dict):
+            state["tracks"] = pdata["tracks"]
+        if isinstance(pdata.get("infractions"), list):
+            state["infractions"] = pdata["infractions"]
+        if isinstance(pdata.get("host_location"), dict):
+            host_location.update(pdata["host_location"])
+        if isinstance(pdata.get("reset_requests"), dict):
+            state["reset_requests"] = pdata["reset_requests"]
+        if isinstance(pdata.get("pending_configs"), dict):
+            for pk in [k for k, v in state["pending_configs"].items() if v.get("mode", "prod") == "prod"]:
+                state["pending_configs"].pop(pk, None)
+            state["pending_configs"].update(pdata["pending_configs"])
+        default_lim = state["settings"].get("limite_vitesse_kmh", 50.0)
+        for v in state["vehicles"].values():
+            enrich_vehicle_physics(v, default_lim)
+        _apply_mqtt_settings(reconnect=True)
+        _write_local_context_unlocked("prod", pdata)
+        _write_local_fleet_data_unlocked()
+    else:
+        if isinstance(pdata.get("sim_settings"), dict):
+            state["sim_settings"].update(pdata["sim_settings"])
+        if isinstance(pdata.get("sim_vehicles"), dict):
+            state["sim_vehicles"] = pdata["sim_vehicles"]
+        if isinstance(pdata.get("sim_live"), dict):
+            state["sim_live"] = pdata["sim_live"]
+        if isinstance(pdata.get("sim_tracks"), dict):
+            state["sim_tracks"] = pdata["sim_tracks"]
+        if isinstance(pdata.get("sim_infractions"), list):
+            state["sim_infractions"] = pdata["sim_infractions"]
+        if isinstance(pdata.get("sim_host_location"), dict):
+            sim_host_location.update(pdata["sim_host_location"])
+        if pdata.get("active_vehicle_id"):
+            active_vehicle_id = pdata["active_vehicle_id"]
+        if isinstance(pdata.get("active_sim_config"), dict):
+            state["active_sim_config"] = pdata["active_sim_config"]
+        if isinstance(pdata.get("sim_raw_frames"), list):
+            with sim_frames_lock:
+                sim_raw_frames[:] = pdata["sim_raw_frames"][-SIM_RAW_FRAMES_MAX:]
+        if isinstance(pdata.get("pending_configs"), dict):
+            for pk in [k for k, v in state["pending_configs"].items() if v.get("mode") == "sim"]:
+                state["pending_configs"].pop(pk, None)
+            state["pending_configs"].update(pdata["pending_configs"])
+        sim_lim = state["sim_settings"].get("limite_vitesse_kmh", 50.0)
+        for v in state["sim_vehicles"].values():
+            enrich_vehicle_physics(v, sim_lim)
+        _write_local_context_unlocked("sim", pdata)
+        _write_local_fleet_data_unlocked()
+
+def _neon_upsert_state(norm_mode, payload):
+    """Execute un UPSERT atomique dans PostgreSQL Neon pour store_key ('prod' ou 'sim')."""
+    if not _neon_is_enabled():
+        return False
+    json_str = json.dumps(payload, ensure_ascii=False)
+    for attempt in range(2):
+        with neon_lock:
+            conn = _get_neon_connection()
+            if conn is None:
+                return False
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO obu_state (store_key, payload, updated_at)
+                        VALUES (%s, %s::jsonb, NOW())
+                        ON CONFLICT (store_key) DO UPDATE
+                          SET payload = EXCLUDED.payload,
+                              updated_at = NOW()
+                        RETURNING updated_at
+                        """,
+                        (norm_mode, json_str),
+                    )
+                    row = cur.fetchone()
+                conn.commit()
+                if row and row[0] is not None:
+                    _neon_last_updated[norm_mode] = row[0]
+                return True
+            except Exception as err:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                _close_neon_connection()
+                if attempt == 0:
+                    continue
+                _log_neon_error_throttled(f"Echec UPSERT '{norm_mode}' (sauvegarde locale conservee) : {err}")
+                return False
+    return False
+
+def _neon_bootstrap_sync():
+    """Au demarrage, charge prod/sim depuis Neon si presents, sinon initialise Neon avec l'etat local."""
+    if not _neon_is_enabled():
+        return False
+    with neon_lock:
+        conn = _get_neon_connection()
+        if conn is None:
+            return False
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT store_key, payload, updated_at FROM obu_state WHERE store_key IN ('prod', 'sim')")
+                rows = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
+            conn.commit()
+        except Exception as err:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            _close_neon_connection()
+            _log_neon_error_throttled(f"Lecture initiale impossible : {err}")
+            return False
+
+    for store_key in ("prod", "sim"):
+        if store_key in rows:
+            pdata, upd_at = rows[store_key]
+            if isinstance(pdata, str):
+                pdata = json.loads(pdata)
+            needs_user_backfill = (store_key == "prod" and not (isinstance(pdata, dict) and pdata.get("users")))
+            with storage_lock:
+                _apply_context_payload_unlocked(store_key, pdata)
+                if needs_user_backfill:
+                    merged_payload = _build_context_payload("prod")
+            _neon_last_updated[store_key] = upd_at
+            if needs_user_backfill:
+                _neon_upsert_state("prod", merged_payload)
+        else:
+            with storage_lock:
+                seed_payload = _build_context_payload(store_key)
+            _neon_upsert_state(store_key, seed_payload)
+    print("[NEON] Synchronisation initiale PostgreSQL Neon terminee.")
+    return True
+
+def sync_from_neon_if_newer(min_interval_s=0.0):
+    """Recharge depuis Neon les contextes ('prod'/'sim') dont updated_at est plus recent en base."""
+    global _neon_last_sync_check_mono
+    if not _neon_is_enabled():
+        return False
+    now_m = time.monotonic()
+    if min_interval_s > 0.0 and (now_m - _neon_last_sync_check_mono) < min_interval_s:
+        return False
+
+    for attempt in range(2):
+        with neon_lock:
+            now_m = time.monotonic()
+            if min_interval_s > 0.0 and (now_m - _neon_last_sync_check_mono) < min_interval_s:
+                return False
+            conn = _get_neon_connection()
+            if conn is None:
+                return False
+            try:
+                _neon_last_sync_check_mono = now_m
+                with conn.cursor() as cur:
+                    cur.execute("SELECT store_key, updated_at FROM obu_state WHERE store_key IN ('prod', 'sim')")
+                    timestamps = {r[0]: r[1] for r in cur.fetchall()}
+                stale_keys = [
+                    k for k, db_ts in timestamps.items()
+                    if db_ts is not None and (_neon_last_updated.get(k) is None or db_ts > _neon_last_updated[k])
+                ]
+                if not stale_keys:
+                    conn.commit()
+                    return False
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT store_key, payload, updated_at FROM obu_state WHERE store_key = ANY(%s)",
+                        (stale_keys,),
+                    )
+                    fetched = cur.fetchall()
+                conn.commit()
+                for store_key, pdata, upd_at in fetched:
+                    if isinstance(pdata, str):
+                        pdata = json.loads(pdata)
+                    with storage_lock:
+                        _apply_context_payload_unlocked(store_key, pdata)
+                    _neon_last_updated[store_key] = upd_at
+                return bool(fetched)
+            except Exception as err:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                _close_neon_connection()
+                if attempt == 0:
+                    continue
+                _log_neon_error_throttled(f"Sync lecture ignoree (mode local actif) : {err}")
+                return False
+    return False
+
+def neon_sync_worker():
+    """Synchronisation legere en arriere-plan toutes les 5 secondes avec PostgreSQL Neon."""
+    while not _stop_event.is_set():
+        if _stop_event.wait(5.0):
+            break
+        if not _neon_is_enabled():
+            continue
+        try:
+            sync_from_neon_if_newer(min_interval_s=0.0)
+        except Exception as err:
+            _log_neon_error_throttled(f"Erreur boucle sync Neon : {err}")
+
+def save_context_storage(ctx_mode="prod"):
+    """Persiste durablement sur disque un contexte complet puis execute un UPSERT dans PostgreSQL Neon."""
+    _, _, _, _, _, norm_mode = _ctx_keys(ctx_mode)
+    payload = None
     with storage_lock:
         try:
-            if norm_mode == "prod":
-                prod_pending = {
-                    k: v for k, v in state.get("pending_configs", {}).items()
-                    if v.get("mode", "prod") == "prod"
-                }
-                payload = {
-                    "settings": state["settings"],
-                    "vehicles": state["vehicles"],
-                    "live": state["live"],
-                    "tracks": state["tracks"],
-                    "infractions": state["infractions"],
-                    "host_location": host_location,
-                    "pending_configs": prod_pending,
-                    "saved_at": datetime.now().astimezone().isoformat(),
-                }
-                _atomic_write_json(prod_path, payload)
-            else:
-                sim_pending = {
-                    k: v for k, v in state.get("pending_configs", {}).items()
-                    if v.get("mode") == "sim"
-                }
-                with sim_frames_lock:
-                    frames_snap = list(sim_raw_frames[-SIM_RAW_FRAMES_MAX:])
-                payload = {
-                    "sim_settings": state["sim_settings"],
-                    "sim_vehicles": state["sim_vehicles"],
-                    "sim_live": state["sim_live"],
-                    "sim_tracks": state["sim_tracks"],
-                    "sim_infractions": state["sim_infractions"],
-                    "sim_host_location": sim_host_location,
-                    "active_vehicle_id": active_vehicle_id,
-                    "active_sim_config": state.get("active_sim_config"),
-                    "sim_raw_frames": frames_snap,
-                    "pending_configs": sim_pending,
-                    "saved_at": datetime.now().astimezone().isoformat(),
-                }
-                _atomic_write_json(sim_path, payload)
+            payload = _build_context_payload(norm_mode)
+            _write_local_context_unlocked(norm_mode, payload)
         except Exception as e:
             print(f"[PERSISTANCE {norm_mode.upper()}] Erreur ecriture disque : {e}")
+    if payload is not None:
+        _neon_upsert_state(norm_mode, payload)
 
 def load_data():
-    """Charge la configuration generale et recharge les donnees durables Prod & Sim."""
+    """Charge la configuration generale et recharge les donnees durables Prod & Sim (local + Neon)."""
     global active_vehicle_id
     prod_path, sim_path = _storage_paths()
     initial_data_file = DATA_FILE if os.path.exists(DATA_FILE) else BUNDLED_DATA_FILE
@@ -429,6 +742,8 @@ def load_data():
                     pdata = json.load(f)
                 if isinstance(pdata.get("settings"), dict):
                     state["settings"].update(pdata["settings"])
+                if isinstance(pdata.get("users"), dict) and pdata["users"]:
+                    state["users"] = pdata["users"]
                 if isinstance(pdata.get("vehicles"), dict):
                     state["vehicles"] = pdata["vehicles"]
                 if isinstance(pdata.get("live"), dict):
@@ -439,6 +754,8 @@ def load_data():
                     state["infractions"] = pdata["infractions"]
                 if isinstance(pdata.get("host_location"), dict):
                     host_location.update(pdata["host_location"])
+                if isinstance(pdata.get("reset_requests"), dict):
+                    state["reset_requests"] = pdata["reset_requests"]
                 if isinstance(pdata.get("pending_configs"), dict):
                     state["pending_configs"].update(pdata["pending_configs"])
             except Exception as e:
@@ -479,24 +796,17 @@ def load_data():
     for v in state["sim_vehicles"].values():
         enrich_vehicle_physics(v, sim_lim)
     _apply_mqtt_settings(reconnect=False)
+    _neon_bootstrap_sync()
 
-def save_data():
-    """Sauvegarde les donnees globales (fleet_data.json) et les stockages durables Prod & Sim."""
+def save_data(ctx_mode=None):
+    """Sauvegarde les donnees globales (fleet_data.json) et les stockages durables Prod & Sim (local + Neon)."""
     with storage_lock:
-        try:
-            data = {
-                "settings": state["settings"],
-                "sim_settings": state["sim_settings"],
-                "users": state["users"],
-                "vehicles": state["vehicles"],
-                "sim_vehicles": state["sim_vehicles"],
-                "reset_requests": state["reset_requests"]
-            }
-            _atomic_write_json(DATA_FILE, data)
-        except Exception as e:
-            print(f"[BDD] Erreur ecriture {DATA_FILE} : {e}")
-    save_context_storage("prod")
-    save_context_storage("sim")
+        _write_local_fleet_data_unlocked()
+    if ctx_mode is None:
+        save_context_storage("prod")
+        save_context_storage("sim")
+    else:
+        save_context_storage(ctx_mode)
 
 def generate_api_key():
     return "vg_" + secrets.token_hex(16)
@@ -679,12 +989,12 @@ def flush_pending_config_on_contact(veh, dev_ids, ctx_mode="prod", is_ack=False)
             veh["config_sync_status"] = "synced"
             veh["last_config_sync_at"] = now_str
             state["pending_configs"].pop(matched_key, None)
-            save_data()
+            save_data(ctx_mode)
             print(f"[CONFIG OBU SYNC] Configuration en attente transmise a {matched_key} sur {topic}")
     elif is_ack:
         veh["config_sync_status"] = "synced"
         veh["last_config_sync_at"] = now_str
-        save_data()
+        save_data(ctx_mode)
 
 def process_telemetry_payload(body, source="http", topic=None):
     """Traite et enregistre un point de telemetrie avec cloisonnement strict Prod ('prod') vs Banc de Test ('sim')."""
@@ -858,7 +1168,7 @@ def process_telemetry_payload(body, source="http", topic=None):
         state[veh_k][device_id] = new_veh
         if ctx_mode == "prod":
             state["unpaired_devices"].pop(device_id, None)
-        save_data()
+        save_data(ctx_mode)
         matched_veh = new_veh
         print(f"[AUTO-DECOUVERTE {ctx_mode.upper()}] Nouveau boitier '{device_id}' enregistre automatiquement.")
 
@@ -1755,7 +2065,8 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
         body = json.loads(self.rfile.read(content_length).decode("utf-8")) if content_length > 0 else {}
 
         # 1. Authentification
-        if u.path == "/api/v1/auth/login":
+        if u.path in ("/api/v1/auth/login", "/api/login"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             username = body.get("username", "").strip()
             password = body.get("password", "")
             user = state["users"].get(username)
@@ -1775,6 +2086,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1b. Mot de passe oublie : demande d'approbation par e-mail Administrateur
         elif u.path in ("/api/v1/auth/forgot-password", "/api/auth/forgot-password"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             raw_username = str(body.get("username") or body.get("targetUsername") or "").strip()
             if not raw_username:
                 self._send_json({"message": "Nom d'utilisateur requis."}, 400)
@@ -1802,7 +2114,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 "approved_at": None
             }
             state["reset_requests"][token] = req_entry
-            save_data()
+            save_data("prod")
             admin_emails, _, email_sent, email_error = send_admin_reset_email(user["username"], token, self._get_public_base_url())
             self._send_json({
                 "status": "PENDING",
@@ -1821,6 +2133,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1c. Finalisation nouveau mot de passe (uniquement si approuve par l'Administrateur)
         elif u.path in ("/api/v1/auth/reset-password", "/api/auth/reset-password"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             token = str(body.get("token") or "").strip()
             new_pw = str(body.get("password") or "")
             confirm_pw = body.get("confirm_password")
@@ -1851,13 +2164,14 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             target_usr["password"] = new_pw
             req_entry["status"] = "USED"
             req_entry["used_at"] = datetime.now().astimezone().isoformat()
-            save_data()
+            save_data("prod")
             print(f"[AUTH RESET] Mot de passe mis a jour pour '{req_entry['username']}'.")
             self._send_json({"status": "ok", "message": "Mot de passe modifié avec succès."})
             return
 
         # 1d. Validation ou refus d'une demande depuis la console Admin
         elif u.path.startswith("/api/v1/admin/reset-requests/") and (u.path.endswith("/approve") or u.path.endswith("/reject")):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             parts = u.path.strip("/").split("/")
             token = unquote(parts[4]) if len(parts) >= 6 else ""
             action = parts[-1]
@@ -1870,7 +2184,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 return
             req_entry["status"] = "APPROVED" if action == "approve" else "REJECTED"
             req_entry["approved_at"] = datetime.now().astimezone().isoformat()
-            save_data()
+            save_data("prod")
             print(f"[AUTH RESET ADMIN] Demande '{req_entry['username']}' -> {req_entry['status']}")
             self._send_json({"status": req_entry["status"], "token": token, "username": req_entry["username"]})
             return
@@ -2073,6 +2387,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 5. Administration - Creation Utilisateur
         elif u.path == "/api/v1/admin/users":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             username = body.get("username", "").strip()
             email = body.get("email", "").strip()
             password = body.get("password", "")
@@ -2092,7 +2407,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 "actif": True
             }
             state["users"][username] = new_u
-            save_data()
+            save_data("prod")
             pub_u = dict(new_u)
             del pub_u["password"]
             self._send_json(pub_u, 201)
@@ -2131,6 +2446,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 5. Enregistrement manuel d'un boitier (Flotte Prod & Flotte Simulation ?mode=sim)
         elif u.path in ("/api/v1/vehicles", "/api/v1/admin/vehicles"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             ctx_mode = q.get("mode", [body.get("mode", "prod")])[0]
             veh_k, _, _, _, settings_k, norm_mode = _ctx_keys(ctx_mode)
 
@@ -2180,7 +2496,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             if norm_mode == "prod":
                 state["unpaired_devices"].pop(vid, None)
             sync_res = publish_obu_config(new_veh, state[settings_k], ctx_mode=norm_mode)
-            save_data()
+            save_data(norm_mode)
             print(f"[FLOTTE {norm_mode.upper()}] Nouveau boitier : {vid} ({name_val}) | SIM: {sim_val or '-'} | Pneu: {new_veh['diametre_pneu_mm']} mm | Limite: {new_veh['vitesse_max_kmh']} km/h")
             resp_obj = dict(new_veh)
             resp_obj["config_sync"] = sync_res
@@ -2199,22 +2515,23 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 return
             veh = state[veh_k][vid]
             sync_res = publish_obu_config(veh, state[settings_k], ctx_mode=norm_mode)
-            save_data()
+            save_data(norm_mode)
             self._send_json({"id": vid, "config_sync_status": veh["config_sync_status"], "config_sync": sync_res})
             return
 
         # 6. Administration - Regenerer cle de vehicule
         elif u.path.startswith("/api/v1/admin/vehicles/") and u.path.endswith("/regenerate-key"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             parts = u.path.split("/")
             vid = unquote(parts[4])
             ctx_mode = q.get("mode", [body.get("mode", "prod")])[0]
-            veh_k, _, _, _, _, _ = _ctx_keys(ctx_mode)
+            veh_k, _, _, _, _, norm_mode = _ctx_keys(ctx_mode)
             if vid not in state[veh_k]:
                 self._send_json({"message": "Vehicule introuvable."}, 404)
                 return
             new_key = generate_api_key()
             state[veh_k][vid]["cle_api"] = new_key
-            save_data()
+            save_data(norm_mode)
             self._send_json({"id": vid, "cle_api": new_key, "key": new_key})
             return
 
@@ -2228,6 +2545,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1. Mise a jour utilisateur (inclut email administrateur modifiable)
         if u.path.startswith("/api/v1/admin/users/"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             username = unquote(u.path[len("/api/v1/admin/users/"):])
             if username not in state["users"]:
                 self._send_json({"message": "Utilisateur introuvable."}, 404)
@@ -2241,7 +2559,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 user["actif"] = bool(body["actif"])
             if "password" in body and body["password"]:
                 user["password"] = str(body["password"])
-            save_data()
+            save_data("prod")
             pub_u = dict(user)
             pub_u.pop("password", None)
             self._send_json(pub_u)
@@ -2249,6 +2567,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 2. Mise a jour vehicule (Admin & Flotte publique) + downlink MQTT
         elif u.path.startswith("/api/v1/admin/vehicles/") or u.path.startswith("/api/v1/vehicles/"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             prefix = "/api/v1/admin/vehicles/" if u.path.startswith("/api/v1/admin/vehicles/") else "/api/v1/vehicles/"
             vid = unquote(u.path[len(prefix):]).strip("/")
             ctx_mode = q.get("mode", [body.get("mode", "prod")])[0]
@@ -2291,7 +2610,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 state[live_k][vid]["id_boitier"] = veh.get("id_boitier", vid)
 
             sync_res = publish_obu_config(veh, state[settings_k], ctx_mode=norm_mode)
-            save_data()
+            save_data(norm_mode)
             resp_obj = dict(veh)
             resp_obj["config_sync"] = sync_res
             self._send_json(resp_obj)
@@ -2336,6 +2655,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if u.path == "/api/v1/settings":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             ctx_mode = q.get("mode", [body.get("mode", "prod")])[0]
             veh_k, _, _, _, settings_k, norm_mode = _ctx_keys(ctx_mode)
             target_s = state[settings_k]
@@ -2374,7 +2694,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             # Pousse la mise a jour des parametres generaux sur tous les boitiers OBU du contexte
             for veh in state[veh_k].values():
                 publish_obu_config(veh, target_s, ctx_mode=norm_mode)
-            save_data()
+            save_data(norm_mode)
             print(f"[REGLAGES {norm_mode.upper()}] Nouveaux parametres enregistres : {target_s}")
             self._send_json(target_s)
             return
@@ -2387,10 +2707,11 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1. Suppression utilisateur
         if u.path.startswith("/api/v1/admin/users/"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             username = unquote(u.path[len("/api/v1/admin/users/"):])
             if username in state["users"]:
                 del state["users"][username]
-                save_data()
+                save_data("prod")
                 self._send_json({"status": "deleted"})
             else:
                 self._send_json({"message": "Utilisateur introuvable."}, 404)
@@ -2398,6 +2719,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 2. Suppression vehicule (Prod ou Banc de Test selon ?mode=sim)
         elif u.path.startswith("/api/v1/vehicles/") or u.path.startswith("/api/v1/admin/vehicles/"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             prefix = "/api/v1/vehicles/" if u.path.startswith("/api/v1/vehicles/") else "/api/v1/admin/vehicles/"
             vid = unquote(u.path[len(prefix):]).strip("/")
             ctx_mode = q.get("mode", ["prod"])[0]
@@ -2409,7 +2731,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 state[live_k].pop(vid, None)
                 state[tracks_k].pop(vid, None)
                 state[inf_k] = [inf for inf in state[inf_k] if inf.get("id_vehicule") != vid]
-                save_data()
+                save_data(norm_mode)
                 print(f"[FLOTTE {norm_mode.upper()}] Boitier supprime : {vid}")
                 self._send_json({"status": "deleted", "device_id": vid, "mode": norm_mode})
             else:
@@ -2452,6 +2774,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 0. Statut & Validation de reinitialisation mot de passe (E-mail Administrateur)
         if u.path in ("/api/auth/reset-status", "/api/v1/auth/reset-status"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             token = str(q.get("token", [""])[0] or "").strip()
             if not token:
                 self._send_json({"message": "Jeton requis."}, 400)
@@ -2469,6 +2792,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif u.path.startswith("/api/auth/approve-reset/") or u.path.startswith("/api/v1/auth/approve-reset/"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             prefix = "/api/auth/approve-reset/" if u.path.startswith("/api/auth/approve-reset/") else "/api/v1/auth/approve-reset/"
             token = unquote(u.path[len(prefix):]).strip("/")
             req_entry = self._resolve_reset_request(token)
@@ -2480,7 +2804,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 return
             req_entry["status"] = "APPROVED"
             req_entry["approved_at"] = datetime.now().astimezone().isoformat()
-            save_data()
+            save_data("prod")
             print(f"[AUTH RESET EMAIL] Validation administrateur confirmee pour '{req_entry['username']}'")
             self._send_html(_render_reset_decision_html(
                 "Demande validée",
@@ -2490,6 +2814,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif u.path.startswith("/api/auth/reject-reset/"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             token = unquote(u.path[len("/api/auth/reject-reset/"):]).strip("/")
             req_entry = self._resolve_reset_request(token)
             if not req_entry:
@@ -2497,7 +2822,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
                 return
             if req_entry["status"] == "PENDING":
                 req_entry["status"] = "REJECTED"
-                save_data()
+                save_data("prod")
             self._send_html(_render_reset_decision_html(
                 "Demande refusée",
                 f"La réinitialisation pour « {req_entry['username']} » a été refusée.",
@@ -2506,6 +2831,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif u.path == "/api/v1/admin/reset-requests":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             items = []
             for tok, req_entry in list(state["reset_requests"].items()):
                 resolved = self._resolve_reset_request(tok)
@@ -2523,6 +2849,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1. Parametres (prod ou sim selon ?mode=)
         if u.path == "/api/v1/settings":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             ctx_mode = q.get("mode", ["prod"])[0]
             _, _, _, _, settings_k, _ = _ctx_keys(ctx_mode)
             self._send_json(state[settings_k])
@@ -2534,6 +2861,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif u.path == "/api/v1/admin/users":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             safe_users = []
             for usr in state["users"].values():
                 c = dict(usr)
@@ -2544,6 +2872,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 3. Liste des vehicules enrichie avec statut live & physique (?mode=prod|sim)
         elif u.path == "/api/v1/vehicles":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             ctx_mode = q.get("mode", ["prod"])[0]
             veh_k, live_k, _, _, settings_k, norm_mode = _ctx_keys(ctx_mode)
             now_dt = datetime.now().astimezone()
@@ -2582,6 +2911,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 4. Positions reelles en direct (?mode=prod|sim)
         elif u.path == "/api/v1/vehicles/live":
+            sync_from_neon_if_newer(min_interval_s=1.0)
             ctx_mode = q.get("mode", ["prod"])[0]
             _, live_k, _, _, _, _ = _ctx_keys(ctx_mode)
             self._send_json(list(state[live_k].values()))
@@ -2589,6 +2919,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 5. Historique de trace (?mode=prod|sim&date=YYYY-MM-DD&start_time=HH:MM&end_time=HH:MM)
         elif u.path.startswith("/api/v1/vehicles/") and u.path.endswith("/track"):
+            sync_from_neon_if_newer(min_interval_s=0.0)
             parts = u.path.split("/")
             vid = unquote(parts[4])
             ctx_mode = q.get("mode", ["prod"])[0]
@@ -2621,6 +2952,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 6. Infractions (?mode=prod|sim&date=&start_time=&end_time=)
         elif u.path == "/api/v1/infractions":
+            sync_from_neon_if_newer(min_interval_s=0.0)
             ctx_mode = q.get("mode", ["prod"])[0]
             _, _, _, inf_k, _, _ = _ctx_keys(ctx_mode)
             vid = q.get("vehicle_id", [None])[0]
@@ -2655,6 +2987,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
 
         # 7. Statut du pont Wokwi & MQTT
         elif u.path == "/api/v1/simulation/frames":
+            sync_from_neon_if_newer(min_interval_s=1.0)
             try:
                 limit = max(1, min(100, int(q.get("limit", ["40"])[0])))
             except (TypeError, ValueError):
@@ -2666,6 +2999,7 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif u.path == "/api/v1/simulation/status":
+            sync_from_neon_if_newer(min_interval_s=1.0)
             with bridge_lock:
                 b_conn = bridge_connected
                 b_connecting = bridge_connecting
@@ -2728,6 +3062,8 @@ def stop_server():
                 bridge_socket.close()
             except Exception:
                 pass
+    with neon_lock:
+        _close_neon_connection()
     srv = _http_server
     _http_server = None
     if srv is not None:
@@ -2756,6 +3092,14 @@ def start_server(host="0.0.0.0", port=None, block=True, ready_event=None):
     t.start()
     t_mqtt = threading.Thread(target=mqtt_bridge_worker, daemon=True)
     t_mqtt.start()
+    t_neon = threading.Thread(target=neon_sync_worker, daemon=True)
+    t_neon.start()
+
+    neon_lbl = (
+        "ACTIF (PostgreSQL Neon SSL, sync 5s)"
+        if _neon_is_enabled()
+        else "Local JSON uniquement (DATABASE_URL non defini)"
+    )
 
     smtp_info = get_smtp_config_summary()
     smtp_lbl = (
@@ -2774,6 +3118,7 @@ def start_server(host="0.0.0.0", port=None, block=True, ready_event=None):
     print(f" -> Administration de flotte  : http://127.0.0.1:{PORT}/admin.html")
     print(f" -> Pont Serie RFC2217        : Port TCP {WOKWI_PORT}")
     print(f" -> Pont MQTT                 : {MQTT_BROKER}:{MQTT_PORT} ({MQTT_TOPIC_TELEMETRY_WILD})")
+    print(f" -> Persistance Cloud Neon    : {neon_lbl}")
     print(f" -> Liaison SMTP              : {smtp_lbl}")
     print("=" * 75)
 
