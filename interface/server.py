@@ -14,7 +14,7 @@ import urllib.request
 import urllib.error
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, parse_qsl, urlencode, urlunparse, unquote
 from datetime import datetime, timezone
 
 try:
@@ -71,6 +71,35 @@ SMTP_ENV_KEYS = (
 )
 _dotenv_loaded_keys = set()
 
+def _sanitize_database_url(raw_url):
+    """Nettoie DATABASE_URL : retire channel_binding=require et garantit sslmode=require."""
+    dsn = str(raw_url or "").strip()
+    if len(dsn) >= 2 and ((dsn[0] == '"' and dsn[-1] == '"') or (dsn[0] == "'" and dsn[-1] == "'")):
+        dsn = dsn[1:-1].strip()
+    if not dsn:
+        return ""
+    if dsn.startswith("postgres://"):
+        dsn = "postgresql://" + dsn[len("postgres://"):]
+    try:
+        parsed = urlparse(dsn)
+        if not parsed.scheme:
+            return dsn
+        params = [
+            (k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+            if k.lower() != "channel_binding"
+        ]
+        host_low = str(parsed.hostname or "").lower()
+        is_local = host_low in ("localhost", "127.0.0.1", "::1")
+        has_sslmode = any(k.lower() == "sslmode" for k, _ in params)
+        if not is_local and not has_sslmode:
+            params.append(("sslmode", "require"))
+        elif not is_local:
+            params = [(k, ("require" if k.lower() == "sslmode" else v)) for k, v in params]
+        clean_query = urlencode(params)
+        return urlunparse((parsed.scheme, parsed.netloc, parsed.path, parsed.params, clean_query, parsed.fragment))
+    except Exception:
+        return dsn
+
 def load_dotenv_file(env_path=None, override=False):
     """Charge automatiquement les variables d'environnement depuis .env (a cote de l'exe ou du script)."""
     candidates = [env_path] if env_path else [
@@ -100,6 +129,8 @@ def load_dotenv_file(env_path=None, override=False):
                         val = val[1:-1]
                     if not key:
                         continue
+                    if key == "DATABASE_URL" and val:
+                        val = _sanitize_database_url(val)
                     existing = str(os.environ.get(key) or "").strip()
                     if not override and existing:
                         continue
@@ -148,6 +179,7 @@ active_vehicle_id = "BAJAJ-SIM-01"
 storage_lock = threading.RLock()
 neon_lock = threading.RLock()
 _neon_conn = None
+_neon_connected = False
 _neon_schema_ready = False
 _neon_last_error = None
 _neon_last_error_log_at = 0.0
@@ -365,7 +397,7 @@ def _atomic_write_json(path, payload):
     os.replace(tmp_path, path)
 
 def _get_database_url():
-    return str(os.environ.get("DATABASE_URL") or "").strip()
+    return _sanitize_database_url(os.environ.get("DATABASE_URL") or "")
 
 def _neon_is_enabled():
     return bool(_get_database_url() and psycopg2 is not None)
@@ -379,9 +411,10 @@ def _log_neon_error_throttled(msg):
         print(f"[NEON] {msg}")
 
 def _close_neon_connection():
-    global _neon_conn
+    global _neon_conn, _neon_connected
     conn = _neon_conn
     _neon_conn = None
+    _neon_connected = False
     if conn is not None:
         try:
             conn.close()
@@ -390,12 +423,16 @@ def _close_neon_connection():
 
 def _get_neon_connection():
     """Retourne une connexion PostgreSQL Neon active (SSL) ou None si hors-ligne / non configuree."""
-    global _neon_conn, _neon_schema_ready, _neon_last_error
+    global _neon_conn, _neon_connected, _neon_schema_ready, _neon_last_error
     dsn = _get_database_url()
-    if not dsn or psycopg2 is None:
+    if not dsn:
+        _neon_connected = False
+        _neon_last_error = "DATABASE_URL non defini"
         return None
-    if dsn.startswith("postgres://"):
-        dsn = "postgresql://" + dsn[len("postgres://"):]
+    if psycopg2 is None:
+        _neon_connected = False
+        _neon_last_error = "Driver psycopg2 indisponible"
+        return None
     with neon_lock:
         if _neon_conn is not None and not getattr(_neon_conn, "closed", 1):
             return _neon_conn
@@ -419,13 +456,45 @@ def _get_neon_connection():
                     )
                 conn.commit()
                 _neon_schema_ready = True
+            was_connected = _neon_connected
             _neon_conn = conn
+            _neon_connected = True
             _neon_last_error = None
+            if not was_connected:
+                print("[NEON] Connecté avec succès à PostgreSQL")
             return conn
         except Exception as err:
             _close_neon_connection()
-            _log_neon_error_throttled(f"Connexion impossible (repli JSON local) : {err}")
+            _log_neon_error_throttled(f"Erreur de connexion PostgreSQL (repli JSON local) : {err}")
             return None
+
+def _get_neon_health_status():
+    """Verifie l'etat reel de la connexion PostgreSQL Neon pour /health."""
+    dsn = _get_database_url()
+    if not dsn:
+        return False, "DATABASE_URL non defini"
+    if psycopg2 is None:
+        return False, "Driver psycopg2 indisponible"
+    with neon_lock:
+        conn = _get_neon_connection()
+        if conn is None:
+            return False, _neon_last_error or "Connexion PostgreSQL impossible"
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            conn.commit()
+            return True, None
+        except Exception as err:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            _close_neon_connection()
+            _log_neon_error_throttled(f"Verification /health PostgreSQL echouee : {err}")
+            conn2 = _get_neon_connection()
+            if conn2 is not None:
+                return True, None
+            return False, _neon_last_error or str(err)
 
 def _build_context_payload(norm_mode):
     """Construit le dictionnaire complet d'etat a persister pour 'prod' ou 'sim' (sous storage_lock)."""
@@ -591,7 +660,11 @@ def _neon_upsert_state(norm_mode, payload):
 
 def _neon_bootstrap_sync():
     """Au demarrage, charge prod/sim depuis Neon si presents, sinon initialise Neon avec l'etat local."""
-    if not _neon_is_enabled():
+    if not _get_database_url():
+        print("[NEON] DATABASE_URL non defini (mode JSON local uniquement).")
+        return False
+    if psycopg2 is None:
+        print("[NEON] Driver psycopg2 absent (mode JSON local uniquement).")
         return False
     with neon_lock:
         conn = _get_neon_connection()
@@ -2745,7 +2818,13 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
         if u.path == "/health":
             with mqtt_lock:
                 m_conn = mqtt_connected
-            body = json.dumps({"status": "ok", "mqtt_connected": m_conn}).encode("utf-8")
+            neon_conn_ok, neon_err = _get_neon_health_status()
+            body = json.dumps({
+                "status": "ok",
+                "mqtt_connected": m_conn,
+                "neon_connected": neon_conn_ok,
+                "neon_error": neon_err,
+            }, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -2762,7 +2841,13 @@ class VigieAPIHandler(http.server.SimpleHTTPRequestHandler):
         if u.path == "/health":
             with mqtt_lock:
                 m_conn = mqtt_connected
-            self._send_json({"status": "ok", "mqtt_connected": m_conn})
+            neon_conn_ok, neon_err = _get_neon_health_status()
+            self._send_json({
+                "status": "ok",
+                "mqtt_connected": m_conn,
+                "neon_connected": neon_conn_ok,
+                "neon_error": neon_err,
+            })
             return
 
         # Redirection racine / vers /app.html
